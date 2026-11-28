@@ -46,6 +46,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.0" date="2026-11-28">
+      <description>
+        <p>Snow Launcher sets itself up on the first run.</p>
+        <ul>
+          <li>Creates its Battle.net house by itself, showing each step, and says what to install if something is missing</li>
+          <li>The AppImage starts its background service by itself, and follows the AppImage if it is moved</li>
+          <li>Installation instructions for the AppImage</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-28">
       <description>
         <p>Snow Launcher keeps itself up to date as an AppImage.</p>
