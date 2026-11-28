@@ -125,20 +125,77 @@ fn ge_proton_version(name: &str) -> Option<(u32, u32)> {
     Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
-/// `umu-run` from `PATH`, else the copy bundled with Lutris.
-// TODO(v0.2): Snow Launcher should provide its own umu-launcher.
+/// `umu-run`: the one bundled with Snow (AppImage), else from `PATH`,
+/// else the copy bundled with Lutris.
 pub fn find_umu_run() -> Option<PathBuf> {
-    let from_path = env::var_os("PATH").and_then(|paths| {
+    bundled_umu_run()
+        .or_else(|| on_path("umu-run"))
+        .or_else(|| {
+            let lutris = BaseDirs::new()?
+                .data_dir()
+                .join("lutris/runtime/umu/umu-run");
+            is_executable(&lutris).then_some(lutris)
+        })
+}
+
+/// A program on `PATH`.
+pub fn on_path(name: &str) -> Option<PathBuf> {
+    env::var_os("PATH").and_then(|paths| {
         env::split_paths(&paths)
-            .map(|dir| dir.join("umu-run"))
+            .map(|dir| dir.join(name))
             .find(|candidate| is_executable(candidate))
-    });
-    from_path.or_else(|| {
-        let lutris = BaseDirs::new()?
-            .data_dir()
-            .join("lutris/runtime/umu/umu-run");
-        is_executable(&lutris).then_some(lutris)
     })
+}
+
+/// The `umu-run` shipped next to Snow's programs (in the AppImage), run
+/// from a copy kept in `~/.local/share/snow-launcher/umu/`: the
+/// AppImage's mount goes away when the program that mounted it quits,
+/// and `umu-run` (a Python zipapp, read as it goes) must outlive it.
+fn bundled_umu_run() -> Option<PathBuf> {
+    let bundled = env::current_exe().ok()?.with_file_name("umu-run");
+    if !is_executable(&bundled) {
+        return None;
+    }
+    let kept = BaseDirs::new()?.data_dir().join("snow-launcher/umu");
+    // If the copy cannot be made (a full disk...), the system's umu-run
+    // is next in line.
+    keep_copy(&bundled, &kept).ok()
+}
+
+/// Copies `source` to `dir/<content hash>/umu-run`, unless it is already
+/// there. A copy is never rewritten: one in use keeps running unchanged
+/// while a newer AppImage brings its own.
+fn keep_copy(source: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let bytes = fs::read(source)?;
+    let hash: String = Sha256::digest(&bytes)
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let folder = dir.join(hash);
+    let target = folder.join("umu-run");
+    if is_executable(&target) && fs::read(&target).is_ok_and(|kept| kept == bytes) {
+        return Ok(target);
+    }
+    fs::create_dir_all(&folder)?;
+    // Written whole, executable and synced before it gets its name.
+    let tmp = folder.join("umu-run.tmp");
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o755)
+        .open(&tmp)?;
+    file.write_all(&bytes)?;
+    file.set_permissions(fs::Permissions::from_mode(0o755))?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&tmp, &target)?;
+    Ok(target)
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -149,6 +206,26 @@ fn is_executable(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_one_copy_per_umu_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("umu-run");
+        let kept = tmp.path().join("kept");
+        fs::write(&source, b"first").unwrap();
+        let first = keep_copy(&source, &kept).unwrap();
+        assert!(is_executable(&first));
+        assert_eq!(fs::read(&first).unwrap(), b"first");
+        assert_eq!(keep_copy(&source, &kept).unwrap(), first);
+
+        // A newer umu goes to a folder of its own; the old copy is untouched.
+        fs::write(&source, b"second").unwrap();
+        let second = keep_copy(&source, &kept).unwrap();
+        assert_ne!(second, first);
+        assert_eq!(fs::read(&first).unwrap(), b"first");
+        assert_eq!(fs::read(&second).unwrap(), b"second");
+        assert!(!second.with_file_name("umu-run.tmp").exists());
+    }
 
     #[test]
     fn reads_ge_proton_versions() {
