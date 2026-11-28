@@ -46,6 +46,15 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.3" date="2026-11-28">
+      <description>
+        <p>Battle.net keeps its size after a restart.</p>
+        <ul>
+          <li>When Battle.net opens by itself at login, it no longer follows the screen's scale, which the desktop may not have set yet; it could turn 100% on a scaled screen</li>
+          <li>An unknown screen scale never changes Battle.net's size</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-11-28">
       <description>
         <p>Works with more Protons, and keeps Battle.net at the right size.</p>
