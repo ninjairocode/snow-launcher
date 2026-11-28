@@ -1019,6 +1019,13 @@ fn about_dialog() -> adw::AboutDialog {
         .build();
     // GPL 3.0 above means "version 3 or later", as in Cargo.toml.
     about.add_acknowledgement_section(Some("Developed with the help of"), &["Claude (Anthropic)"]);
+    // The AppImage carries umu-launcher's umu-run (GPL-3.0).
+    about.add_legal_section(
+        "umu-launcher",
+        Some("© Open Wine Components contributors\nhttps://github.com/Open-Wine-Components/umu-launcher"),
+        gtk::License::Gpl30Only,
+        None,
+    );
     about
 }
 

@@ -14,6 +14,12 @@ work="$out/work"
 runtime_tag=20251108
 runtime_fingerprint=570C77ACEA40C0F1B758902CBF96CCA56490F695
 
+# umu-launcher's umu-run (GPL-3.0), shipped so users need not install it:
+# a fixed release, checked against the SHA-256 recorded here (GitHub's
+# digest for the asset). To update: new version and hash, then test.
+umu_version=1.4.4
+umu_sha256=eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
+
 echo "==> Building snow-launcher, snowd and snowctl ${version} (release)"
 cargo build --release --locked \
     -p snowlauncher-gui -p snowlauncher-daemon -p snowlauncher-cli
@@ -35,6 +41,24 @@ ln -s "usr/share/applications/$app_id.desktop" "$appdir/$app_id.desktop"
 ln -s "usr/share/icons/hicolor/scalable/apps/$app_id.svg" "$appdir/$app_id.svg"
 ln -s "$app_id.svg" "$appdir/.DirIcon"
 desktop-file-validate "$appdir/usr/share/applications/$app_id.desktop"
+
+echo "==> Getting umu-launcher $umu_version and checking its SHA-256"
+mkdir -p "$work"
+umu_tar="$work/umu-launcher-$umu_version-zipapp.tar"
+curl -fsSLo "$umu_tar" \
+    "https://github.com/Open-Wine-Components/umu-launcher/releases/download/$umu_version/umu-launcher-$umu_version-zipapp.tar"
+echo "$umu_sha256  $umu_tar" | sha256sum --check --quiet
+rm -rf "$work/umu"
+tar -xf "$umu_tar" -C "$work" umu/umu-run
+install -m 0755 "$work/umu/umu-run" "$appdir/usr/bin/umu-run"
+mkdir -p "$appdir/usr/share/licenses/umu-launcher"
+cat > "$appdir/usr/share/licenses/umu-launcher/README" <<NOTE
+usr/bin/umu-run is umu-launcher $umu_version, by the Open Wine Components
+contributors, under the GNU General Public License version 3 (the same text
+as Snow Launcher's LICENSE). Its source code:
+https://github.com/Open-Wine-Components/umu-launcher/tree/$umu_version
+NOTE
+install -m 0644 LICENSE "$appdir/usr/share/licenses/umu-launcher/LICENSE"
 
 echo "==> Getting the AppImage runtime $runtime_tag and checking its signature"
 mkdir -p "$work"

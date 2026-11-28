@@ -16,7 +16,9 @@ use crate::config_file::{default_config_path, read_config};
 use crate::desktop::desktop_dpi;
 use crate::house::{UmuRunner, create, create_log_path, load_record, record_path, save_record};
 use crate::prefix::{default_prefix_path, prefixes_root};
-use crate::runtime::{Runtime, default_runtime, find_runtimes, find_umu_run, runtime_dirs};
+use crate::runtime::{
+    Runtime, default_runtime, find_runtimes, find_umu_run, on_path, runtime_dirs,
+};
 
 /// Where the games go by default, under the home folder.
 pub const DEFAULT_LIBRARY: &str = "Games/SnowLauncher";
@@ -28,6 +30,8 @@ pub enum Missing {
     UmuRun,
     /// A GE-Proton build (for example from ProtonPlus).
     Proton,
+    /// Python 3, which umu-run is written in.
+    Python,
 }
 
 impl Missing {
@@ -40,6 +44,7 @@ impl Missing {
             Missing::Proton => {
                 "GE-Proton, the Proton build Snow uses (install it with ProtonPlus or ProtonUp-Qt)"
             }
+            Missing::Python => "Python 3 (the python3 package of your distribution)",
         }
     }
 }
@@ -88,6 +93,8 @@ pub fn house_prerequisites() -> Vec<Missing> {
     let mut missing = Vec::new();
     if find_umu_run().is_none() {
         missing.push(Missing::UmuRun);
+    } else if on_path("python3").is_none() {
+        missing.push(Missing::Python);
     }
     if home.is_none_or(|home| runtime(&config(), &home).is_none()) {
         missing.push(Missing::Proton);
