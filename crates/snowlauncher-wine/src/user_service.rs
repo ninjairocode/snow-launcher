@@ -72,6 +72,11 @@ pub fn stop() -> io::Result<()> {
     checked(&["stop", UNIT_NAME])
 }
 
+/// Restarts `snowd` (to run a newly installed version).
+pub fn restart() -> io::Result<()> {
+    checked(&["restart", UNIT_NAME])
+}
+
 /// Turns starting at login on or off (does not start or stop it now).
 pub fn set_starts_at_login(on: bool) -> io::Result<()> {
     checked(&[if on { "enable" } else { "disable" }, UNIT_NAME])

@@ -64,6 +64,7 @@ struct App {
     busy: bool,
     /// A newer Snow Launcher, found on GitHub (AppImage only).
     update: Option<snowlauncher_core::update::Release>,
+    update_phase: UpdatePhase,
     /// Battle.net being installed from the window: last state and time.
     install: Option<(InstallState, Duration)>,
 }
@@ -133,8 +134,42 @@ impl App {
 
     fn update_title(&self) -> String {
         self.update.as_ref().map_or_else(String::new, |release| {
-            format!("Snow Launcher {} is available", release.version)
+            let version = &release.version;
+            match self.update_phase {
+                UpdatePhase::Available => format!("Snow Launcher {version} is available"),
+                UpdatePhase::Downloading => format!("Downloading Snow Launcher {version}…"),
+                UpdatePhase::Installed => {
+                    format!("Snow Launcher {version} is installed: restart to use it")
+                }
+            }
         })
+    }
+
+    fn update_button(&self) -> Option<&'static str> {
+        match self.update_phase {
+            UpdatePhase::Available => Some("Update"),
+            UpdatePhase::Downloading => None,
+            UpdatePhase::Installed => Some("Restart"),
+        }
+    }
+
+    /// Downloads, checks and installs the update on a worker thread.
+    fn install_update(&mut self, sender: &ComponentSender<Self>) {
+        let Some(release) = self.update.clone() else {
+            return;
+        };
+        self.update_phase = UpdatePhase::Downloading;
+        sender.spawn_oneshot_command(move || {
+            let result = match running_appimage() {
+                Some(appimage) => {
+                    snowlauncher_wine::update_install::install_update(&release, &appimage)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }
+                None => Err("Snow is not running from an AppImage".to_owned()),
+            };
+            CommandOutput::UpdateInstalled(result)
+        });
     }
 
     /// The illustration's width in logical pixels.
@@ -220,8 +255,8 @@ enum Msg {
     Scale(i32),
     Preferences,
     About,
-    /// Open the page of the newer release.
-    SeeUpdate,
+    /// The update banner's button: install, or restart into it.
+    UpdateButton,
     InstallBattlenet,
     OpenDownloadPage,
     /// Stop `snowd` and close the window. Battle.net stays open.
@@ -245,6 +280,7 @@ enum CommandOutput {
     InstallFailed(String),
     Games(Vec<GameCard>),
     UpdateFound(Option<snowlauncher_core::update::Release>),
+    UpdateInstalled(Result<(), String>),
     SnowdStarted(Result<(), String>),
     SnowStopped(Result<(), String>),
 }
@@ -271,12 +307,13 @@ impl Component for App {
                     },
                 },
                 add_top_bar = &adw::Banner {
-                    set_button_label: Some("See Release"),
                     #[watch]
                     set_title: &model.update_title(),
                     #[watch]
+                    set_button_label: model.update_button(),
+                    #[watch]
                     set_revealed: model.update.is_some(),
-                    connect_button_clicked => Msg::SeeUpdate,
+                    connect_button_clicked => Msg::UpdateButton,
                 },
 
                 #[wrap(Some)]
@@ -479,6 +516,7 @@ impl Component for App {
             busy: false,
             install: None,
             update: None,
+            update_phase: UpdatePhase::Available,
         };
         let games_list = model.games.widget();
         let widgets = view_output!();
@@ -604,17 +642,11 @@ impl Component for App {
         match message {
             Msg::Preferences => preferences::dialog().present(Some(root)),
             Msg::About => about_dialog().present(Some(root)),
-            Msg::SeeUpdate => {
-                if let Some(release) = &self.update {
-                    let opened = gtk::gio::AppInfo::launch_default_for_uri(
-                        &release.page,
-                        gtk::gio::AppLaunchContext::NONE,
-                    );
-                    if let Err(error) = opened {
-                        eprintln!("snow-launcher: could not open {}: {error}", release.page);
-                    }
-                }
-            }
+            Msg::UpdateButton => match self.update_phase {
+                UpdatePhase::Available => self.install_update(&sender),
+                UpdatePhase::Downloading => {}
+                UpdatePhase::Installed => restart_into_update(),
+            },
             Msg::QuitSnow => {
                 sender.spawn_oneshot_command(|| {
                     let result = match user_service::is_active() {
@@ -697,6 +729,16 @@ impl Component for App {
             }
             CommandOutput::Games(cards) => self.set_cards(cards),
             CommandOutput::UpdateFound(release) => self.update = release,
+            CommandOutput::UpdateInstalled(Ok(())) => self.update_phase = UpdatePhase::Installed,
+            CommandOutput::UpdateInstalled(Err(problem)) => {
+                self.update_phase = UpdatePhase::Available;
+                let toast = adw::Toast::builder()
+                    .title(format!("Snow Launcher was not updated: {problem}"))
+                    .use_markup(false)
+                    .timeout(0)
+                    .build();
+                widgets.toasts.add_toast(toast);
+            }
             CommandOutput::SnowdStarted(Err(problem)) => {
                 eprintln!("snow-launcher: could not start snowd: {problem}");
             }
@@ -900,6 +942,40 @@ fn version_for_updates() -> Option<String> {
         .then(|| snowlauncher_wine::update_check::CURRENT_VERSION.to_owned())
 }
 
+/// Where the update banner is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpdatePhase {
+    Available,
+    Downloading,
+    Installed,
+}
+
+/// The AppImage file this window runs from, if any.
+fn running_appimage() -> Option<std::path::PathBuf> {
+    match user_service::install_kind() {
+        snowlauncher_core::packaging::InstallKind::AppImage(image) => Some(image),
+        _ => None,
+    }
+}
+
+/// Set when the window closes to restart into a new version: `main`
+/// starts it once GTK is done (one instance per app id, so not before).
+static RESTART_INTO: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Restarts Snow into the version just installed: `snowd` through its
+/// service, then this window (closed now, opened again by `main`).
+fn restart_into_update() {
+    if user_service::is_active().unwrap_or(false) {
+        if let Err(error) = user_service::restart() {
+            eprintln!("snow-launcher: could not restart snowd: {error}");
+        }
+    }
+    if let Some(appimage) = running_appimage() {
+        let _ = RESTART_INTO.set(appimage);
+    }
+    relm4::main_application().quit();
+}
+
 /// The header's menu.
 fn main_menu() -> gtk::gio::Menu {
     let menu = gtk::gio::Menu::new();
@@ -939,4 +1015,19 @@ fn main() {
     });
     app.add_action(&quit);
     relm.run::<App>(());
+
+    // After "Restart" on the update banner: GTK has let go of the app id,
+    // so the new AppImage can start as the one instance.
+    if let Some(appimage) = RESTART_INTO.get() {
+        use std::os::unix::process::CommandExt;
+        if let Err(error) = std::process::Command::new(appimage)
+            .process_group(0)
+            .spawn()
+        {
+            eprintln!(
+                "snow-launcher: could not start {}: {error}",
+                appimage.display()
+            );
+        }
+    }
 }

@@ -17,6 +17,57 @@ pub const LATEST_RELEASE_URL: &str =
 /// At most one look a day.
 pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// The maintainer's minisign public key: only AppImages it signed are
+/// installed. The secret half never leaves the maintainer and the release
+/// workflow's secrets (project.md, section 10).
+pub const UPDATE_PUBLIC_KEY: &str = include_str!("../../../data/updates/snow-launcher.pub");
+
+/// Why a downloaded update is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum VerifyError {
+    #[error("Snow's update key could not be read")]
+    BadKey,
+    #[error("the signature file could not be read")]
+    BadSignature,
+    #[error(
+        "the signature does not match the download: it was changed or is not from Snow's maintainer"
+    )]
+    NotSigned,
+    #[error("the signature is for another file ({found:?}), not {expected:?}")]
+    WrongRelease { expected: String, found: String },
+}
+
+/// The signed trusted comment the release workflow writes for `version`.
+pub fn expected_trusted_comment(version: &Version) -> String {
+    format!("Snow_Launcher-{version}-x86_64.AppImage version={version}")
+}
+
+/// Checks a downloaded AppImage against its `.minisig`: signed by
+/// `public_key` (Snow's, [`UPDATE_PUBLIC_KEY`]), and for this very
+/// `version` (the signed trusted comment), so an older signed AppImage
+/// cannot be passed off as an update.
+pub fn verify_update(
+    public_key: &str,
+    file: &[u8],
+    signature: &str,
+    version: &Version,
+) -> Result<(), VerifyError> {
+    let key = minisign_verify::PublicKey::decode(public_key).map_err(|_| VerifyError::BadKey)?;
+    let signature =
+        minisign_verify::Signature::decode(signature).map_err(|_| VerifyError::BadSignature)?;
+    key.verify(file, &signature, false)
+        .map_err(|_| VerifyError::NotSigned)?;
+    let expected = expected_trusted_comment(version);
+    let found = signature.trusted_comment();
+    if found != expected {
+        return Err(VerifyError::WrongRelease {
+            expected,
+            found: found.to_owned(),
+        });
+    }
+    Ok(())
+}
+
 /// A version like `0.2.0` or `0.2.0-rc1`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
@@ -220,5 +271,64 @@ mod tests {
         assert!(check_due(None));
         assert!(!check_due(Some(Duration::from_secs(60))));
         assert!(check_due(Some(CHECK_EVERY)));
+    }
+
+    // Made with a throwaway minisign key, the way the release workflow
+    // signs: the content was signed for 0.2.0, and again for 0.1.0.
+    const TEST_KEY: &str = "untrusted comment: minisign public key BEDAA3452C0F5F5D\nRWRdXw8sRaPavib4N0rbKeg2BtPPVEdJqTyK9NnZS9uuQHa5M+cjx42A\n";
+    const CONTENT: &[u8] = b"snow appimage 0.2.0";
+    const SIGNATURE_0_2_0: &str = "untrusted comment: signature from minisign secret key\nRURdXw8sRaPavtYgoMEgKLvm/wBsIeXUMT7+q0NpiCC/VAxnDds83qY893pF27ije81Z3OCzZIEmcAOM1g4bHN5KkzSua9NKCwE=\ntrusted comment: Snow_Launcher-0.2.0-x86_64.AppImage version=0.2.0\n9CP5H29iZRMQmTQDllb2GJAkaDkLVS5cury/No9sqts2JFcaP64N3Of9BV/2LU6UZRdfvjhJ7HA2etczTnScAw==\n";
+    const SIGNATURE_0_1_0: &str = "untrusted comment: signature from minisign secret key\nRURdXw8sRaPavtYgoMEgKLvm/wBsIeXUMT7+q0NpiCC/VAxnDds83qY893pF27ije81Z3OCzZIEmcAOM1g4bHN5KkzSua9NKCwE=\ntrusted comment: Snow_Launcher-0.1.0-x86_64.AppImage version=0.1.0\nIyMagSx+reldYzgRBIkKi40RUpJFOtYFgd6BIESUJnqgCpGPekfF6RVidbvde2c6fNhHklg3hFQ8zH6w9ARgBg==\n";
+
+    #[test]
+    fn accepts_the_signed_release() {
+        assert_eq!(
+            verify_update(TEST_KEY, CONTENT, SIGNATURE_0_2_0, &v("0.2.0")),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn refuses_a_changed_download() {
+        assert_eq!(
+            verify_update(
+                TEST_KEY,
+                b"snow appimage 0.2.0!",
+                SIGNATURE_0_2_0,
+                &v("0.2.0")
+            ),
+            Err(VerifyError::NotSigned)
+        );
+    }
+
+    #[test]
+    fn refuses_a_signature_meant_for_another_version() {
+        // Valid signature, but for 0.1.0: not an update to 0.2.0.
+        assert!(matches!(
+            verify_update(TEST_KEY, CONTENT, SIGNATURE_0_1_0, &v("0.2.0")),
+            Err(VerifyError::WrongRelease { .. })
+        ));
+    }
+
+    #[test]
+    fn refuses_other_keys_and_garbage() {
+        // Signed by the throwaway key, checked with Snow's real key.
+        assert_eq!(
+            verify_update(UPDATE_PUBLIC_KEY, CONTENT, SIGNATURE_0_2_0, &v("0.2.0")),
+            Err(VerifyError::NotSigned)
+        );
+        assert_eq!(
+            verify_update("not a key", CONTENT, SIGNATURE_0_2_0, &v("0.2.0")),
+            Err(VerifyError::BadKey)
+        );
+        assert_eq!(
+            verify_update(TEST_KEY, CONTENT, "not a signature", &v("0.2.0")),
+            Err(VerifyError::BadSignature)
+        );
+    }
+
+    #[test]
+    fn snows_key_is_readable() {
+        assert!(minisign_verify::PublicKey::decode(UPDATE_PUBLIC_KEY).is_ok());
     }
 }
