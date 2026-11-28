@@ -1,0 +1,59 @@
+# Publishes a release when a version tag is pushed (v0.1.0, v0.2.0-rc1…):
+# builds the AppImage with the same script used locally and attaches it,
+# with its SHA-256, to a GitHub release (project.md, section 10).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Never two releases of the same tag at once; never cancel one midway.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-24.04
+    permissions:
+      # Only this job may create the release.
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: The tag matches the version in Cargo.toml
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}"
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      # The same script as on a developer's machine: an Ubuntu 24.04
+      # container with a pinned toolchain and a signature-checked runtime.
+      - name: Build the AppImage
+        run: packaging/appimage/build.sh
+
+      - name: Check the result
+        run: |
+          cd target/appimage
+          sha256sum --check "Snow_Launcher-${VERSION}-x86_64.AppImage.sha256"
+          ./"Snow_Launcher-${VERSION}-x86_64.AppImage" --appimage-extract-and-run snowctl --version
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "${GITHUB_REF_NAME}" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Snow Launcher ${VERSION}" \
+            --generate-notes \
+            ${prerelease} \
+            "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage" \
+            "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage.sha256"
