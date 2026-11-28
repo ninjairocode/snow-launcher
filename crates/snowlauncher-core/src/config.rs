@@ -30,6 +30,10 @@
 //! # its window starts it).
 //! open_battlenet = false
 //!
+//! [updates]
+//! # Look for a newer Snow Launcher once a day (AppImage only).
+//! check = true
+//!
 //! [performance]
 //! # Your own MangoHud overlay in the games (from the next Battle.net start).
 //! mangohud = false
@@ -58,6 +62,7 @@ pub struct Config {
     pub house: HouseConfig,
     pub performance: PerformanceConfig,
     pub startup: StartupConfig,
+    pub updates: UpdatesConfig,
 }
 
 impl Default for Config {
@@ -70,6 +75,7 @@ impl Default for Config {
             house: HouseConfig::default(),
             performance: PerformanceConfig::default(),
             startup: StartupConfig::default(),
+            updates: UpdatesConfig::default(),
         }
     }
 }
@@ -89,6 +95,20 @@ pub struct SleepConfig {
 pub struct DisplayConfig {
     /// UI scale of the Battle.net app and installer (see `display`).
     pub ui_scale: UiScale,
+}
+
+/// Snow's own updates (only as an AppImage).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct UpdatesConfig {
+    /// Look for a newer release on GitHub, at most once a day.
+    pub check: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self { check: true }
+    }
 }
 
 /// What happens when Snow starts.
@@ -300,6 +320,9 @@ mod tests {
         assert_eq!(loaded.config.performance, PerformanceConfig::default());
 
         assert!(!loaded.config.startup.open_battlenet);
+        assert!(loaded.config.updates.check, "on by default");
+        let off = parse("[updates]\ncheck = false\n").unwrap();
+        assert!(!off.config.updates.check);
         let loaded = parse("[startup]\nopen_battlenet = true\n").unwrap();
         assert!(loaded.config.startup.open_battlenet);
         assert!(loaded.warnings.is_empty());

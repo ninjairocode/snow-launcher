@@ -22,3 +22,4 @@ pub mod shutdown;
 pub mod sleep;
 pub mod tcp;
 pub mod tray;
+pub mod update;

@@ -15,4 +15,5 @@ pub mod prefix;
 pub mod procfs;
 pub mod runtime;
 pub mod signature;
+pub mod update_check;
 pub mod user_service;

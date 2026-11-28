@@ -635,6 +635,7 @@ Pendente:
   1. num PR: a versão nova em `[workspace.package] version` no `Cargo.toml` (e `Cargo.lock`, com `cargo build`) e uma entrada `<release>` nova no `data/io.github.ninjairocode.SnowLauncher.metainfo.xml`;
   2. depois do merge, na `main` atualizada: `git tag v<versão>` e `git push origin v<versão>`;
   3. acompanhar o workflow "Release" no GitHub.
+- **Aviso de atualização (feito, só na AppImage):** no máximo uma vez por dia, o Snow consulta o último release do GitHub com o `curl` do sistema (argumentos separados; certificados e proxy do sistema; só um `User-Agent` genérico, nada sobre o usuário) e guarda a resposta em `~/.local/state/snow-launcher/update-check.toml`. Só oferece uma versão **mais nova**, que não seja rascunho nem pré-release, e que tenha a AppImage **e** a assinatura `.minisig` (a v0.1.0, publicada antes da assinatura, nunca é oferecida). A janela mostra uma faixa "Snow Launcher X is available" com "See Release". Desligável em Preferências → Updates (`[updates] check`, ligado por padrão). Falta: baixar, conferir a assinatura e trocar a AppImage.
 - **Atualização**: publicar `.zsync` e informações de update embutidas (compatível com AppImageUpdate/Gear Lever).
 - **Integração com systemd + AppImage**: a unidade do serviço precisa apontar para o caminho do AppImage, que pode mudar. A cada execução, o app confere `$APPIMAGE` e **atualiza a unidade se o caminho mudou**.
 - **Como foi instalado** (`snowlauncher_core::packaging::InstallKind`, decidido pelo `$APPIMAGE` e pelo caminho do executável):

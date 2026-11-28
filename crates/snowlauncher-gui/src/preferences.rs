@@ -352,6 +352,35 @@ fn open_battlenet_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
     row
 }
 
+/// "Check for updates" (`[updates] check`).
+fn updates_group(dialog: &adw::PreferencesDialog) -> adw::PreferencesGroup {
+    let on = default_config_path()
+        .and_then(|path| read_config(&path).ok().flatten())
+        .is_none_or(|loaded| loaded.config.updates.check);
+    let row = adw::SwitchRow::builder()
+        .title("Check for updates")
+        .subtitle("Once a day, asks GitHub for a newer Snow Launcher. Nothing about you is sent.")
+        .active(on)
+        .build();
+    let reverting = Rc::new(Cell::new(false));
+    let toasts = dialog.downgrade();
+    row.connect_active_notify(move |row| {
+        if reverting.get() {
+            return;
+        }
+        let Err(problem) = save("updates", "check", row.is_active()) else {
+            return;
+        };
+        reverting.set(true);
+        row.set_active(!row.is_active());
+        reverting.set(false);
+        toast(&toasts, format!("Could not save: {problem}"));
+    });
+    let group = adw::PreferencesGroup::builder().title("Updates").build();
+    group.add(&row);
+    group
+}
+
 /// Builds the dialog with the settings as they are now.
 pub fn dialog() -> adw::PreferencesDialog {
     let dialog = adw::PreferencesDialog::new();
@@ -385,6 +414,11 @@ pub fn dialog() -> adw::PreferencesDialog {
     let page = adw::PreferencesPage::new();
     page.add(&startup_group(&dialog));
     page.add(&group);
+
+    // Only as an AppImage: a package is updated by the system.
+    if snowlauncher_wine::user_service::install_kind().offers_updates() {
+        page.add(&updates_group(&dialog));
+    }
 
     // Only with a house: there is nothing to set up without one.
     if let Some(proton) = proton_row(&dialog) {
