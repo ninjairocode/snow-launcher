@@ -64,8 +64,9 @@ conhecidos. O Snow Launcher é um companheiro focado nesse cenário:
 - Linux com systemd (logind) e NetworkManager
 - GNOME com a extensão AppIndicator para o ícone da bandeja (desenvolvido no
   Fedora; a base mínima é o Ubuntu 24.04: GTK 4.14, libadwaita 1.5)
-- Um GE-Proton (por exemplo, do
-  [ProtonPlus](https://github.com/Vysp3r/ProtonPlus))
+- Um Proton: o GE-Proton é o recomendado (por exemplo, do
+  [ProtonPlus](https://github.com/Vysp3r/ProtonPlus)); sem ele, o Snow usa
+  outro que encontrar, como o Proton da Valve, instalado pela Steam
 - Python 3, que quase toda distribuição já tem (para o
   [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), que o
   Snow já traz)
@@ -88,8 +89,8 @@ conhecidos. O Snow Launcher é um companheiro focado nesse cenário:
 
 Na primeira vez, o Snow se configura sozinho: cria a "casinha" do Battle.net,
 liga o serviço de fundo (o ícone da bandeja e as proteções enquanto você joga)
-e se adiciona ao menu de aplicativos. Se faltar o GE-Proton, ele diz o que
-instalar.
+e se adiciona ao menu de aplicativos. Se não houver nenhum Proton, ele diz o
+que instalar.
 
 Depois, na janela: **Open Download Page** para baixar o instalador do
 Battle.net no navegador, **Install Battle.net**, faça o login e **Import** os

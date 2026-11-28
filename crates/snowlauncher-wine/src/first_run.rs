@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use directories::BaseDirs;
 use snowlauncher_core::config::{Config, expand_home};
 use snowlauncher_core::display::choose_dpi;
-use snowlauncher_core::house::{Existing, HouseInputs, HouseRecord, HouseStep, plan_house};
+use snowlauncher_core::house::{Existing, HouseInputs, HouseStep, plan_house};
 
 use crate::config_file::{default_config_path, read_config};
 use crate::desktop::desktop_dpi;
@@ -28,7 +28,7 @@ pub const DEFAULT_LIBRARY: &str = "Games/SnowLauncher";
 pub enum Missing {
     /// `umu-run`, from umu-launcher (or Lutris, which bundles it).
     UmuRun,
-    /// A GE-Proton build (for example from ProtonPlus).
+    /// A Proton build: none at all (GE-Proton preferred, any will do).
     Proton,
     /// Python 3, which umu-run is written in.
     Python,
@@ -42,7 +42,7 @@ impl Missing {
                 "umu-launcher, which runs Windows programs with Proton (Lutris also brings it)"
             }
             Missing::Proton => {
-                "GE-Proton, the Proton build Snow uses (install it with ProtonPlus or ProtonUp-Qt)"
+                "a Proton build, like GE-Proton (install it with ProtonPlus or ProtonUp-Qt)"
             }
             Missing::Python => "Python 3 (the python3 package of your distribution)",
         }
@@ -70,11 +70,19 @@ fn config() -> Config {
         .unwrap_or_default()
 }
 
-/// The configured Proton (if it is one), else the newest GE-Proton.
+/// The configured Proton (if it is one), else the default one (the newest
+/// GE-Proton, else any other Proton found).
 fn runtime(config: &Config, home: &Path) -> Option<Runtime> {
+    let found = find_runtimes(&runtime_dirs());
     if let Some(path) = &config.house.runtime {
         let path = expand_home(path, home);
         if path.join("proton").is_file() {
+            // One Snow knows: what it really is (GE-Proton or not) comes
+            // from its `version` file.
+            let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if let Some(known) = found.iter().find(|runtime| runtime.path == canonical) {
+                return Some(known.clone());
+            }
             let name = path.file_name()?.to_string_lossy().into_owned();
             return Some(Runtime {
                 label: name.clone(),
@@ -84,7 +92,7 @@ fn runtime(config: &Config, home: &Path) -> Option<Runtime> {
             });
         }
     }
-    default_runtime(&find_runtimes(&runtime_dirs())).cloned()
+    default_runtime(&found).cloned()
 }
 
 /// What is missing before the house can be set up (nothing: ready).
@@ -103,10 +111,11 @@ pub fn house_prerequisites() -> Vec<Missing> {
 }
 
 /// Sets the house up with the defaults (see the module docs). `progress`
-/// sees each step as it starts, with its number and the total.
+/// sees each step as it starts, with its number and the total. Returns
+/// the Proton used, to say so when it is not a GE-Proton.
 pub fn create_default_house(
     mut progress: impl FnMut(&HouseStep, usize, usize),
-) -> Result<HouseRecord, FirstRunError> {
+) -> Result<Runtime, FirstRunError> {
     let missing = house_prerequisites();
     if !missing.is_empty() {
         return Err(FirstRunError::Missing(missing));
@@ -152,7 +161,7 @@ pub fn create_default_house(
         progress(step, number, total);
     })?;
     save_record(&record_file, &record)?;
-    Ok(record)
+    Ok(runtime)
 }
 
 #[cfg(test)]

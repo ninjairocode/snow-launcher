@@ -113,7 +113,10 @@ impl App {
                 out.emit(CommandOutput::SetupStep(step.to_string(), number, total));
             });
             out.emit(match result {
-                Ok(_) => CommandOutput::SetupDone,
+                // Said when it is not the kind Snow is tested with.
+                Ok(runtime) => CommandOutput::SetupDone(
+                    (!runtime.is_ge_proton()).then(|| runtime.name.clone()),
+                ),
                 Err(FirstRunError::Missing(missing)) => CommandOutput::SetupMissing(
                     missing.iter().map(|m| m.explain().to_owned()).collect(),
                 ),
@@ -321,7 +324,8 @@ enum CommandOutput {
     SetupStep(String, usize, usize),
     SetupMissing(Vec<String>),
     SetupFailed(String),
-    SetupDone,
+    /// The Proton used, when it is not a GE-Proton.
+    SetupDone(Option<String>),
     UpdateFound(Option<snowlauncher_core::update::Release>),
     UpdateInstalled(Result<(), String>),
     SnowdStarted(Result<user_service::ServiceUpdate, String>),
@@ -800,11 +804,17 @@ impl Component for App {
             }
             CommandOutput::SetupMissing(missing) => self.setup = Some(SetupState::Missing(missing)),
             CommandOutput::SetupFailed(problem) => self.setup = Some(SetupState::Failed(problem)),
-            CommandOutput::SetupDone => {
+            CommandOutput::SetupDone(other_proton) => {
                 self.setup = None;
                 self.house = read_house();
+                let title = match other_proton {
+                    None => "Snow's house is ready. Next: install Battle.net.".to_owned(),
+                    // Short: a toast shows one line.
+                    Some(proton) => format!("House ready with {proton}. GE-Proton is recommended."),
+                };
                 let toast = adw::Toast::builder()
-                    .title("Snow's house is ready. Next: install Battle.net.")
+                    .title(title)
+                    .timeout(10)
                     .use_markup(false)
                     .build();
                 widgets.toasts.add_toast(toast);

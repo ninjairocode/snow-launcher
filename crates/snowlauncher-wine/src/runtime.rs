@@ -28,11 +28,18 @@ pub fn runtime_dirs() -> Vec<PathBuf> {
     };
     let data = dirs.data_dir();
     let home = dirs.home_dir();
+    let flatpak = home.join(".var/app/com.valvesoftware.Steam/data/Steam");
     vec![
         data.join("snow-launcher/runtimes"),
+        // ProtonPlus, ProtonUp-Qt and hand-installed builds.
         data.join("Steam/compatibilitytools.d"),
         home.join(".steam/root/compatibilitytools.d"),
-        home.join(".var/app/com.valvesoftware.Steam/data/Steam/compatibilitytools.d"),
+        flatpak.join("compatibilitytools.d"),
+        // Valve's own Protons, installed by Steam ("Proton - Experimental",
+        // "Proton 9.0"); the games next to them have no `proton` script.
+        data.join("Steam/steamapps/common"),
+        home.join(".steam/root/steamapps/common"),
+        flatpak.join("steamapps/common"),
     ]
 }
 
@@ -71,9 +78,20 @@ pub fn find_runtimes(dirs: &[PathBuf]) -> Vec<Runtime> {
     found
 }
 
-/// The default runtime: the newest GE-Proton.
+impl Runtime {
+    /// A GE-Proton build, the kind Snow is tested with.
+    pub fn is_ge_proton(&self) -> bool {
+        self.version.is_some()
+    }
+}
+
+/// The default runtime: the newest GE-Proton, else the first other Proton
+/// found (Snow works with them, but is tested with GE-Proton).
 pub fn default_runtime(runtimes: &[Runtime]) -> Option<&Runtime> {
-    runtimes.iter().find(|runtime| runtime.version.is_some())
+    runtimes
+        .iter()
+        .find(|runtime| runtime.is_ge_proton())
+        .or_else(|| runtimes.first())
 }
 
 /// The runtime called `wanted`: its folder name first, else what it is
@@ -334,7 +352,13 @@ mod tests {
             default_runtime(&runtimes).map(|r| r.name.as_str()),
             Some("GE-Proton11-14-x86_64")
         );
-        assert_eq!(default_runtime(&runtimes[3..]), None);
+        // No GE-Proton: another Proton will do.
+        assert_eq!(
+            default_runtime(&runtimes[3..]).map(|r| r.name.as_str()),
+            Some("UMU-Proton-10.0-4")
+        );
+        assert!(!runtimes[3].is_ge_proton());
+        assert_eq!(default_runtime(&[]), None);
     }
 
     #[test]
