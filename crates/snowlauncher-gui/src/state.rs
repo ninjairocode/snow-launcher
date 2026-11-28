@@ -8,7 +8,7 @@ use snowlauncher_core::battlenet_log::StartupStage;
 use snowlauncher_core::dbus::GameConnection;
 use snowlauncher_core::house::BATTLENET_EXE;
 use snowlauncher_wine::daemon_client::DaemonState;
-use snowlauncher_wine::house::{BattlenetRun, PlayRun, load_record, record_path};
+use snowlauncher_wine::house::{BattlenetRun, PlayRun, SizeCheck, load_record, record_path};
 use snowlauncher_wine::library::InstalledGame;
 
 // TODO(i18n): translate (pt-BR) once gettext is in place (v0.6).
@@ -364,7 +364,13 @@ pub fn game_cards(
 /// The toast after "Open Battle.net".
 pub fn open_message(result: &Result<BattlenetRun, String>) -> String {
     match result {
-        Ok(BattlenetRun::Started) => "Starting Battle.net…".to_owned(),
+        Ok(BattlenetRun::Started(SizeCheck::Changed { to, .. })) => {
+            format!("Starting Battle.net at {}%…", to * 100 / 96)
+        }
+        Ok(BattlenetRun::Started(SizeCheck::Failed(problem))) => {
+            format!("Starting Battle.net (its size could not be changed: {problem})")
+        }
+        Ok(BattlenetRun::Started(SizeCheck::Same)) => "Starting Battle.net…".to_owned(),
         Ok(BattlenetRun::PassedToRunning) => "Battle.net: window brought back".to_owned(),
         Err(problem) => format!("Could not open Battle.net: {problem}"),
     }
@@ -597,8 +603,15 @@ mod tests {
         );
         assert!(open_message(&Err("umu-run not found".to_owned())).contains("umu-run"));
         assert_eq!(
-            open_message(&Ok(BattlenetRun::Started)),
+            open_message(&Ok(BattlenetRun::Started(SizeCheck::Same))),
             "Starting Battle.net…"
+        );
+        assert_eq!(
+            open_message(&Ok(BattlenetRun::Started(SizeCheck::Changed {
+                from: Some(192),
+                to: 144
+            }))),
+            "Starting Battle.net at 150%…"
         );
     }
 }

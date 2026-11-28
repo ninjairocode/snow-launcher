@@ -32,6 +32,7 @@ pub trait WineRunner {
 }
 
 /// The real thing: `umu-run` with the house's prefix and runtime.
+#[derive(Debug, Clone)]
 pub struct UmuRunner {
     pub umu_run: PathBuf,
     pub prefix: PathBuf,
@@ -153,10 +154,11 @@ pub fn open_house() -> Result<(HouseRecordView, UmuRunner), OpenHouseError> {
 }
 
 /// What [`run_battlenet`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BattlenetRun {
-    /// Battle.net was closed and is starting.
-    Started,
+    /// Battle.net was closed and is starting, at the size in
+    /// [`SizeCheck`].
+    Started(SizeCheck),
     /// Battle.net was open; the request went to it (window back, or a
     /// game launched), as validated in experiment E9.
     PassedToRunning,
@@ -197,13 +199,82 @@ pub fn run_battlenet(runner: &UmuRunner, args: &[&str]) -> Result<BattlenetRun, 
         runner.run_alongside(&command).map_err(io_problem)?;
         Ok(BattlenetRun::PassedToRunning)
     } else {
+        // Opening from closed: the moment to follow a new screen scale or
+        // "Battle.net size". A failure is reported, not a reason to stay
+        // closed.
+        let size = check_size(runner);
         // Battle.net keeps running after we return. A thread waits for it
         // so that, once it exits, it does not linger as a zombie in a
         // long-running caller (the GUI, snowd).
         let mut child = runner.spawn(&command).map_err(io_problem)?;
         std::thread::spawn(move || child.wait());
-        Ok(BattlenetRun::Started)
+        Ok(BattlenetRun::Started(size))
     }
+}
+
+/// Battle.net's size (Wine's DPI) when it opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SizeCheck {
+    /// Already the wanted one, or the house was busy (left for later).
+    Same,
+    /// Changed to `to` (DPI), after a backup of the registry files.
+    Changed { from: Option<u32>, to: u32 },
+    /// Could not be changed; Battle.net opens at its old size.
+    Failed(String),
+}
+
+/// The size Battle.net should have now: "Battle.net size" (`[display]
+/// ui_scale`), else the desktop's scale.
+pub fn wanted_size() -> snowlauncher_core::display::DpiChoice {
+    let scale = crate::config_file::default_config_path()
+        .and_then(|path| crate::config_file::read_config(&path).ok().flatten())
+        .map(|loaded| loaded.config.display.ui_scale)
+        .unwrap_or_default();
+    snowlauncher_core::display::choose_dpi(scale, crate::desktop::desktop_dpi())
+}
+
+fn check_size(runner: &UmuRunner) -> SizeCheck {
+    let wanted = wanted_size().dpi;
+    match change_size(runner, wanted) {
+        Ok(None) => SizeCheck::Same,
+        Ok(Some(from)) => SizeCheck::Changed { from, to: wanted },
+        Err(error) => SizeCheck::Failed(error.to_string()),
+    }
+}
+
+/// Sets the house's DPI to `wanted` if it differs, with nothing running in
+/// the house (its registry files are then up to date, and Wine is not
+/// holding them). `user.reg` and `system.reg` are copied to the backups
+/// folder first. Returns the old DPI when it changed.
+fn change_size(runner: &UmuRunner, wanted: u32) -> Result<Option<Option<u32>>, HouseError> {
+    let prefix = &runner.prefix;
+    let (file, section, name) = DPI_REGISTRY_FILES[0];
+    let current = read_value(prefix, file, section, name)
+        .as_deref()
+        .and_then(registry::dword);
+    if current == Some(wanted) || !house_in_use(prefix)?.is_empty() {
+        return Ok(None);
+    }
+    let step = |problem: String| HouseError::Step {
+        step: format!("set Battle.net's size to {}%", wanted * 100 / 96),
+        problem,
+    };
+    let dir = prefix_backup_dir(prefix).ok_or_else(|| step("no backups folder".to_owned()))?;
+    let backup = unique_backup_path(&dir, "registry", "");
+    fs::create_dir_all(&backup).map_err(io_err("create", &backup))?;
+    for file in ["user.reg", "system.reg"] {
+        let to = backup.join(file);
+        fs::copy(prefix.join(file), &to).map_err(io_err("copy to", &to))?;
+    }
+    apply_dpi(&mut runner.clone(), prefix, wanted).map_err(step)?;
+    // The record follows, for `doctor` and the next check.
+    if let Some(record_file) = record_path() {
+        if let Ok(Some(mut record)) = load_record(&record_file) {
+            record.dpi = wanted;
+            save_record(&record_file, &record)?;
+        }
+    }
+    Ok(Some(current))
 }
 
 /// Whether the house hides tray icons, asked to Wine itself (`reg
@@ -850,23 +921,7 @@ fn run_step(
                 }
             }
         }
-        HouseStep::SetDpi { dpi } => {
-            let reg_file = prefix.join("snow-launcher-dpi.reg");
-            fs::write(&reg_file, dpi_reg_file(*dpi)).map_err(io_err("write", &reg_file))?;
-            let windows_path = windows_path(&reg_file)
-                .ok_or_else(|| fail("the prefix path is not valid UTF-8".to_owned()))?;
-            let ran = run(runner, &["regedit", "/S", &windows_path]);
-            let _ = fs::remove_file(&reg_file);
-            let ran = ran.map_err(fail)?;
-            for (file, section, name) in DPI_REGISTRY_FILES {
-                let found = read_value(prefix, file, section, name);
-                if found.as_deref().and_then(registry::dword) != Some(*dpi) {
-                    return Err(fail(format!(
-                        "{name} in {file} is {found:?}, not {dpi}; regedit {ran}"
-                    )));
-                }
-            }
-        }
+        HouseStep::SetDpi { dpi } => apply_dpi(runner, prefix, *dpi).map_err(fail)?,
         HouseStep::HideTrayIcons => {
             use snowlauncher_core::house::{TRAY_POLICY_KEY, TRAY_POLICY_VALUE, tray_policy_args};
             let args = tray_policy_args(true);
@@ -900,6 +955,28 @@ fn run(runner: &mut impl WineRunner, args: &[&str]) -> Result<&'static str, Stri
         Ok(false) => Ok("exited with an error"),
         Err(error) => Err(format!("could not run {}: {error}", args.join(" "))),
     }
+}
+
+/// Writes the three DPI values with `regedit` (it waits for the house to
+/// settle, so the files are written) and checks them in the files.
+fn apply_dpi(runner: &mut impl WineRunner, prefix: &Path, dpi: u32) -> Result<(), String> {
+    let reg_file = prefix.join("snow-launcher-dpi.reg");
+    fs::write(&reg_file, dpi_reg_file(dpi))
+        .map_err(|error| format!("could not write {}: {error}", reg_file.display()))?;
+    let windows_path =
+        windows_path(&reg_file).ok_or_else(|| "the prefix path is not valid UTF-8".to_owned())?;
+    let ran = run(runner, &["regedit", "/S", &windows_path]);
+    let _ = fs::remove_file(&reg_file);
+    let ran = ran?;
+    for (file, section, name) in DPI_REGISTRY_FILES {
+        let found = read_value(prefix, file, section, name);
+        if found.as_deref().and_then(registry::dword) != Some(dpi) {
+            return Err(format!(
+                "{name} in {file} is {found:?}, not {dpi}; regedit {ran}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn read_value(prefix: &Path, file: &str, section: &str, name: &str) -> Option<String> {

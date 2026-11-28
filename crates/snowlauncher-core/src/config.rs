@@ -159,6 +159,25 @@ pub fn set_bool(
     key: &str,
     value: bool,
 ) -> Result<String, ConfigEditError> {
+    set_item(text, section, key, toml_edit::value(value))
+}
+
+/// Sets `[display] ui_scale` ("Battle.net size"), like [`set_bool`]:
+/// `"auto"` or a percentage.
+pub fn set_ui_scale(text: &str, scale: UiScale) -> Result<String, ConfigEditError> {
+    let item = match scale {
+        UiScale::Auto => toml_edit::value("auto"),
+        UiScale::Percent(percent) => toml_edit::value(i64::from(percent)),
+    };
+    set_item(text, "display", "ui_scale", item)
+}
+
+fn set_item(
+    text: &str,
+    section: &str,
+    key: &str,
+    item: toml_edit::Item,
+) -> Result<String, ConfigEditError> {
     let mut doc: toml_edit::DocumentMut = text
         .parse()
         .map_err(|error: toml_edit::TomlError| ConfigEditError::Parse(error.to_string()))?;
@@ -170,7 +189,7 @@ pub fn set_bool(
         .or_insert_with(toml_edit::table)
         .as_table_mut()
         .ok_or_else(|| ConfigEditError::NotATable(section.to_owned()))?;
-    table[key] = toml_edit::value(value);
+    table[key] = item;
     Ok(doc.to_string())
 }
 
@@ -353,6 +372,19 @@ mod tests {
         // Changing it again touches only that value.
         let again = set_bool(&edited, "performance", "mangohud", false).unwrap();
         assert_eq!(again, edited.replace("mangohud = true", "mangohud = false"));
+    }
+
+    #[test]
+    fn the_battlenet_size_is_saved_as_written_by_hand() {
+        let edited = set_ui_scale("schema = 1\n", UiScale::Percent(150)).unwrap();
+        assert!(edited.ends_with("[display]\nui_scale = 150\n"), "{edited}");
+        assert_eq!(
+            parse(&edited).unwrap().config.display.ui_scale,
+            UiScale::Percent(150)
+        );
+        let auto = set_ui_scale(&edited, UiScale::Auto).unwrap();
+        assert!(auto.contains("ui_scale = \"auto\""), "{auto}");
+        assert_eq!(parse(&auto).unwrap().config.display.ui_scale, UiScale::Auto);
     }
 
     #[test]

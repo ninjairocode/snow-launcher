@@ -38,6 +38,25 @@ pub fn set_config_bool(
     value: bool,
     backup_dir: &Path,
 ) -> Result<Option<PathBuf>, UpdateConfigError> {
+    edit_config(path, backup_dir, |text| {
+        config::set_bool(text, section, key, value)
+    })
+}
+
+/// Sets `[display] ui_scale` ("Battle.net size"), like [`set_config_bool`].
+pub fn set_config_ui_scale(
+    path: &Path,
+    scale: snowlauncher_core::display::UiScale,
+    backup_dir: &Path,
+) -> Result<Option<PathBuf>, UpdateConfigError> {
+    edit_config(path, backup_dir, |text| config::set_ui_scale(text, scale))
+}
+
+fn edit_config(
+    path: &Path,
+    backup_dir: &Path,
+    edit: impl FnOnce(&str) -> Result<String, config::ConfigEditError>,
+) -> Result<Option<PathBuf>, UpdateConfigError> {
     let io = |what, path: &Path| {
         let path = path.to_owned();
         move |source| UpdateConfigError::Io { what, path, source }
@@ -47,7 +66,7 @@ pub fn set_config_bool(
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(io("read", path)(error)),
     };
-    let edited = config::set_bool(current.as_deref().unwrap_or(""), section, key, value)?;
+    let edited = edit(current.as_deref().unwrap_or(""))?;
     let backup = match &current {
         Some(text) => {
             fs::create_dir_all(backup_dir).map_err(io("create", backup_dir))?;

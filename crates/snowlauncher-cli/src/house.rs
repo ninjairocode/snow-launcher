@@ -298,7 +298,18 @@ fn run_and_report(
         executor::BattlenetRun::PassedToRunning => {
             writeln!(out, "Done.")?;
         }
-        executor::BattlenetRun::Started => {
+        executor::BattlenetRun::Started(size) => {
+            match size {
+                executor::SizeCheck::Same => {}
+                executor::SizeCheck::Changed { to, .. } => writeln!(
+                    out,
+                    "Battle.net's size set to {}% (the registry was backed up first).",
+                    to * 100 / 96
+                )?,
+                executor::SizeCheck::Failed(problem) => {
+                    writeln!(out, "Battle.net's size was not changed: {problem}")?;
+                }
+            }
             let started = std::time::Instant::now();
             while started.elapsed() < START_TIMEOUT {
                 std::thread::sleep(WATCH_EVERY);

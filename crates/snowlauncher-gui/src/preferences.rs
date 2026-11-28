@@ -6,7 +6,8 @@
 //!   Battle.net opens.
 //! - House: the Proton the house uses (switched with a backup of the
 //!   prefix, only with the house empty, O15) and Battle.net's tray icon
-//!   (E14). Both run off the window's thread.
+//!   (E14), both run off the window's thread; and Battle.net's size
+//!   (`[display] ui_scale`), applied the next time Battle.net opens.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,10 @@ use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
 use snowlauncher_core::config::PerformanceConfig;
-use snowlauncher_wine::config_file::{default_config_path, read_config, set_config_bool};
+use snowlauncher_core::display::{UiScale, choose_dpi};
+use snowlauncher_wine::config_file::{
+    default_config_path, read_config, set_config_bool, set_config_ui_scale,
+};
 use snowlauncher_wine::house::{
     battlenet_icon_hidden, load_record, open_house, prefix_backup_dir, record_path,
     set_battlenet_icon, set_runtime,
@@ -352,6 +356,76 @@ fn open_battlenet_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
     row
 }
 
+/// The sizes offered besides Automatic (Windows-style steps).
+const SIZES: [u32; 5] = [100, 125, 150, 200, 250];
+
+/// The choices of "Battle.net size" and their labels: Automatic (with the
+/// size it means on this screen), the usual sizes, and the one in the
+/// config if it is another (a hand-written `ui_scale = 175`).
+fn size_choices(now: UiScale, automatic: u32) -> Vec<(UiScale, String)> {
+    let mut choices = vec![(UiScale::Auto, format!("Automatic ({automatic}%)"))];
+    choices.extend(
+        SIZES
+            .iter()
+            .map(|&percent| (UiScale::Percent(percent), format!("{percent}%"))),
+    );
+    if let UiScale::Percent(percent) = now {
+        if !SIZES.contains(&percent) {
+            choices.push((now, format!("{percent}%")));
+        }
+    }
+    choices
+}
+
+/// "Battle.net size" (`[display] ui_scale`).
+fn size_row(dialog: &adw::PreferencesDialog) -> adw::ComboRow {
+    let now = default_config_path()
+        .and_then(|path| read_config(&path).ok().flatten())
+        .map(|loaded| loaded.config.display.ui_scale)
+        .unwrap_or_default();
+    let automatic = choose_dpi(UiScale::Auto, snowlauncher_wine::desktop::desktop_dpi()).percent();
+    let choices = size_choices(now, automatic);
+    let labels: Vec<&str> = choices.iter().map(|(_, label)| label.as_str()).collect();
+    let current = choices
+        .iter()
+        .position(|(scale, _)| *scale == now)
+        .unwrap_or(0);
+    let row = adw::ComboRow::builder()
+        .title("Battle.net size")
+        .subtitle("Automatic follows your screen's scale. Applies the next time Battle.net opens.")
+        .model(&gtk::StringList::new(&labels))
+        .selected(u32::try_from(current).unwrap_or(0))
+        .build();
+    let saved = Rc::new(Cell::new(row.selected()));
+    let toasts = dialog.downgrade();
+    row.connect_selected_notify(move |row| {
+        let index = row.selected();
+        // Also reached when a failed save puts the old choice back.
+        if index == saved.get() {
+            return;
+        }
+        let Some(&(scale, _)) = usize::try_from(index).ok().and_then(|i| choices.get(i)) else {
+            return;
+        };
+        match save_size(scale) {
+            Ok(()) => saved.set(index),
+            Err(problem) => {
+                row.set_selected(saved.get());
+                toast(&toasts, format!("Could not save: {problem}"));
+            }
+        }
+    });
+    row
+}
+
+fn save_size(scale: UiScale) -> Result<(), String> {
+    let path = default_config_path().ok_or("could not find the config folder")?;
+    let backups = backup_dir().ok_or("could not find the state folder")?;
+    set_config_ui_scale(&path, scale, &backups)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// "Check for updates" (`[updates] check`).
 fn updates_group(dialog: &adw::PreferencesDialog) -> adw::PreferencesGroup {
     let on = default_config_path()
@@ -427,6 +501,7 @@ pub fn dialog() -> adw::PreferencesDialog {
             .description("Switching Proton backs up the house first, and needs Battle.net closed.")
             .build();
         house.add(&proton);
+        house.add(&size_row(&dialog));
         house.add(&icon_row(&dialog));
         page.add(&house);
     }
@@ -437,6 +512,22 @@ pub fn dialog() -> adw::PreferencesDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn size_choices_keep_a_hand_written_size() {
+        let labels = |now| -> Vec<String> {
+            size_choices(now, 200)
+                .into_iter()
+                .map(|(_, label)| label)
+                .collect()
+        };
+        assert_eq!(
+            labels(UiScale::Auto),
+            ["Automatic (200%)", "100%", "125%", "150%", "200%", "250%"]
+        );
+        assert_eq!(labels(UiScale::Percent(150)).len(), 6);
+        assert_eq!(labels(UiScale::Percent(175)).last().unwrap(), "175%");
+    }
 
     fn runtime(name: &str, label: &str) -> Runtime {
         Runtime {
