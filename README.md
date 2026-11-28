@@ -64,11 +64,45 @@ ways. Snow Launcher is a companion focused on that one setup:
   Fedora; the minimum base is Ubuntu 24.04: GTK 4.14, libadwaita 1.5)
 - [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) (or
   Lutris, which bundles it) and a GE-Proton build (for example, from
-  ProtonPlus)
-- [Rust](https://rustup.rs/) 1.85 or newer, plus the GTK 4 and libadwaita
-  development packages, to build it
+  [ProtonPlus](https://github.com/Vysp3r/ProtonPlus))
+
+## Install
+
+1. Download `Snow_Launcher-<version>-x86_64.AppImage` from the
+   [latest release](https://github.com/ninjairocode/snow-launcher/releases/latest).
+2. Put it in a folder of your own that it can stay in, such as
+   `~/Applications` (it updates itself there).
+3. Make it executable and open it:
+
+   ```sh
+   chmod +x ~/Applications/Snow_Launcher-*-x86_64.AppImage
+   ~/Applications/Snow_Launcher-*-x86_64.AppImage
+   ```
+
+   Or, in the file manager: Properties → "Executable as Program", then
+   double-click it.
+
+On the first run, Snow sets itself up: it creates its Battle.net "house",
+starts its background service (the tray icon and the protections while you
+play) and adds itself to the applications menu. If umu-launcher or GE-Proton
+is missing, it says what to install.
+
+Then, in the window: **Open Download Page** to download Battle.net's
+installer in your browser, **Install Battle.net**, log in, and **Import** your
+games from Lutris or Steam (or install them through Battle.net). **Play** opens
+a game through Battle.net.
+
+### Updates
+
+Once a day Snow asks GitHub whether a newer version is out. If there is, a
+banner offers **Update**: the new AppImage is downloaded, checked against the
+maintainer's signature, and put in place of the old one, which is kept as
+`.previous`. You can turn this off in Preferences.
 
 ## Install from source
+
+For development. Needs [Rust](https://rustup.rs/) 1.85 or newer and the GTK 4
+and libadwaita development packages.
 
 ```sh
 git clone https://github.com/ninjairocode/snow-launcher.git
@@ -77,18 +111,11 @@ cargo install --locked --path crates/snowlauncher-daemon   # snowd
 cargo install --locked --path crates/snowlauncher-cli      # snowctl
 cargo install --locked --path crates/snowlauncher-gui      # the window
 snowctl service install   # snowd as a user service, started with your session
+snowctl house create      # the house (the window also does it on its first run)
 ```
 
-## Getting started
-
-```sh
-snowctl house create --dry-run    # shows what it would do
-snowctl house create              # the house: prefix, Windows 11, scale
-```
-
-Then open **Snow Launcher**: download Battle.net's installer in your browser
-("Open download page"), press **Install Battle.net**, log in, and import or
-install your games. Everything is also in `snowctl` (`snowctl --help`):
+A build from source does not update itself: run the `cargo install` lines
+again after pulling. Everything is also in `snowctl` (`snowctl --help`):
 
 ```sh
 snowctl status            # what snowd is seeing

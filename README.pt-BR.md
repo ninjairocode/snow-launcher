@@ -65,11 +65,46 @@ conhecidos. O Snow Launcher é um companheiro focado nesse cenário:
 - GNOME com a extensão AppIndicator para o ícone da bandeja (desenvolvido no
   Fedora; a base mínima é o Ubuntu 24.04: GTK 4.14, libadwaita 1.5)
 - [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) (ou o
-  Lutris, que já traz o umu) e um GE-Proton (por exemplo, do ProtonPlus)
-- [Rust](https://rustup.rs/) 1.85 ou mais novo, e os pacotes de
-  desenvolvimento do GTK 4 e da libadwaita, para compilar
+  Lutris, que já traz o umu) e um GE-Proton (por exemplo, do
+  [ProtonPlus](https://github.com/Vysp3r/ProtonPlus))
+
+## Instalar
+
+1. Baixe `Snow_Launcher-<versão>-x86_64.AppImage` na
+   [última versão](https://github.com/ninjairocode/snow-launcher/releases/latest).
+2. Coloque numa pasta sua onde ele possa ficar, como `~/Applications` (é ali
+   que ele se atualiza).
+3. Torne executável e abra:
+
+   ```sh
+   chmod +x ~/Applications/Snow_Launcher-*-x86_64.AppImage
+   ~/Applications/Snow_Launcher-*-x86_64.AppImage
+   ```
+
+   Ou, no gerenciador de arquivos: Propriedades → "Executável como
+   programa", e depois dois cliques.
+
+Na primeira vez, o Snow se configura sozinho: cria a "casinha" do Battle.net,
+liga o serviço de fundo (o ícone da bandeja e as proteções enquanto você joga)
+e se adiciona ao menu de aplicativos. Se faltar o umu-launcher ou o GE-Proton,
+ele diz o que instalar.
+
+Depois, na janela: **Open Download Page** para baixar o instalador do
+Battle.net no navegador, **Install Battle.net**, faça o login e **Import** os
+seus jogos do Lutris ou da Steam (ou instale pelo Battle.net). **Play** abre um
+jogo pelo Battle.net.
+
+### Atualizações
+
+Uma vez por dia o Snow pergunta ao GitHub se há versão nova. Se houver, uma
+faixa oferece **Update**: a AppImage nova é baixada, conferida pela assinatura
+do mantenedor e posta no lugar da antiga, que fica guardada como `.previous`.
+Dá para desligar nas Preferências.
 
 ## Instalar a partir do código
+
+Para desenvolvimento. Precisa do [Rust](https://rustup.rs/) 1.85 ou mais novo e
+dos pacotes de desenvolvimento do GTK 4 e da libadwaita.
 
 ```sh
 git clone https://github.com/ninjairocode/snow-launcher.git
@@ -78,18 +113,11 @@ cargo install --locked --path crates/snowlauncher-daemon   # snowd
 cargo install --locked --path crates/snowlauncher-cli      # snowctl
 cargo install --locked --path crates/snowlauncher-gui      # a janela
 snowctl service install   # o snowd como serviço, iniciado com a sessão
+snowctl house create      # a casinha (a janela também cria na primeira vez)
 ```
 
-## Primeiros passos
-
-```sh
-snowctl house create --dry-run    # mostra o que faria
-snowctl house create              # a casinha: prefixo, Windows 11, escala
-```
-
-Depois abra o **Snow Launcher**: baixe o instalador do Battle.net no
-navegador ("Open download page"), clique em **Install Battle.net**, faça o
-login e importe ou instale os seus jogos. Tudo também existe no `snowctl`
+Uma instalação a partir do código não se atualiza sozinha: rode de novo as
+linhas `cargo install` depois de um `git pull`. Tudo também existe no `snowctl`
 (`snowctl --help`):
 
 ```sh
