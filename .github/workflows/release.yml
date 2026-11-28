@@ -1,6 +1,8 @@
 # Publishes a release when a version tag is pushed (v0.1.0, v0.2.0-rc1…):
-# builds the AppImage with the same script used locally and attaches it,
-# with its SHA-256, to a GitHub release (project.md, section 10).
+# builds the AppImage with the same script used locally, signs it with the
+# maintainer's minisign key, and attaches it with its signature and SHA-256
+# to a GitHub release (project.md, section 10). Snow's updater only accepts
+# AppImages signed by that key.
 name: Release
 
 on:
@@ -45,6 +47,25 @@ jobs:
           sha256sum --check "Snow_Launcher-${VERSION}-x86_64.AppImage.sha256"
           ./"Snow_Launcher-${VERSION}-x86_64.AppImage" --appimage-extract-and-run snowctl --version
 
+      # The secret key and its password are repository secrets; the public
+      # half is data/updates/snow-launcher.pub, built into Snow. The trusted
+      # comment, signed too, names the file and the version, so a signature
+      # cannot be reused to pass an older AppImage off as an update.
+      - name: Sign the AppImage
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends minisign
+          image="Snow_Launcher-${VERSION}-x86_64.AppImage"
+          key="${RUNNER_TEMP}/minisign.key"
+          (umask 077 && printf '%s\n' "${MINISIGN_SECRET_KEY}" > "${key}")
+          printf '%s\n' "${MINISIGN_PASSWORD}" | minisign -S -s "${key}" \
+            -m "target/appimage/${image}" -t "${image} version=${VERSION}"
+          rm -f "${key}"
+          # The key in the secrets must be the one Snow trusts.
+          minisign -V -p data/updates/snow-launcher.pub -m "target/appimage/${image}"
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,4 +77,5 @@ jobs:
             --generate-notes \
             ${prerelease} \
             "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage" \
+            "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage.minisig" \
             "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage.sha256"
