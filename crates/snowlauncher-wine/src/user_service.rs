@@ -7,10 +7,11 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use directories::BaseDirs;
+use snowlauncher_core::packaging::InstallKind;
 
 /// How this copy of Snow was installed (see `snowlauncher_core::packaging`),
 /// from `$APPIMAGE` and the running executable.
-pub fn install_kind() -> snowlauncher_core::packaging::InstallKind {
+pub fn install_kind() -> InstallKind {
     let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
     let exe = std::env::current_exe().unwrap_or_default();
     snowlauncher_core::packaging::detect(appimage.as_deref(), &exe)
@@ -70,6 +71,57 @@ pub fn start() -> io::Result<()> {
 /// a failure.
 pub fn stop() -> io::Result<()> {
     checked(&["stop", UNIT_NAME])
+}
+
+/// What [`ensure_service`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceUpdate {
+    Unchanged,
+    /// First run of an AppImage: installed, enabled and started.
+    Installed,
+    /// The AppImage moved: the service now runs it from its new place.
+    Repointed,
+}
+
+/// Sets the `snowd` service up for an AppImage (see
+/// `snowlauncher_core::packaging::service_action`): installs it on the
+/// first run, or points it at the AppImage's new place after a move (the
+/// old unit kept as `snowd.service.bak`). Anything else is left alone,
+/// including a service the user turned off at login.
+pub fn ensure_service(kind: &InstallKind) -> io::Result<ServiceUpdate> {
+    use snowlauncher_core::packaging::{ServiceAction, render_unit, service_action};
+    let Some(path) = unit_path() else {
+        return Ok(ServiceUpdate::Unchanged);
+    };
+    let existing = std::fs::read_to_string(&path).ok();
+    let action = service_action(kind, existing.as_deref(), |program| program.exists());
+    if action == ServiceAction::Leave {
+        return Ok(ServiceUpdate::Unchanged);
+    }
+    let snowd = std::env::current_exe()?.with_file_name("snowd");
+    let (program, args) = kind.snowd_command(&snowd);
+    let unit = render_unit(&program, &args).map_err(io::Error::other)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    if let Some(old) = &existing {
+        let mut backup = path.clone().into_os_string();
+        backup.push(".bak");
+        crate::house::write_atomic(&PathBuf::from(backup), old.as_bytes())?;
+    }
+    crate::house::write_atomic(&path, unit.as_bytes())?;
+    checked(&["daemon-reload"])?;
+    Ok(match action {
+        ServiceAction::Install => {
+            checked(&["enable", "--now", UNIT_NAME])?;
+            ServiceUpdate::Installed
+        }
+        // Enabled or not stays the user's choice; only the path changed.
+        _ => {
+            checked(&["restart", UNIT_NAME])?;
+            ServiceUpdate::Repointed
+        }
+    })
 }
 
 /// Restarts `snowd` (to run a newly installed version).

@@ -13,44 +13,13 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 
-/// Unit template; `@SNOWD@` is replaced with the command that runs `snowd`.
-const TEMPLATE: &str = include_str!("../../../data/systemd/snowd.service.in");
-const PLACEHOLDER: &str = "@SNOWD@";
-pub const UNIT_NAME: &str = "snowd.service";
-
-/// Fills the template with the command that runs `snowd`: `program`
-/// (quoted for systemd) and its `args` (simple words only, like `snowd`
-/// for the AppImage, so they never need escaping).
+/// The service unit running `snowd` (shared with the window, which sets the
+/// service up by itself for an AppImage).
 pub fn render_unit(snowd: &Path, args: &[String]) -> Result<String> {
-    ensure!(
-        args.iter().all(|arg| !arg.is_empty()
-            && arg
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')),
-        "unsupported argument for the snowd service: {args:?}"
-    );
-    ensure!(
-        snowd.is_absolute(),
-        "the snowd path must be absolute: {}",
-        snowd.display()
-    );
-    let text = snowd
-        .to_str()
-        .with_context(|| format!("the snowd path is not valid UTF-8: {}", snowd.display()))?;
-    // Quotes, backslashes and line breaks would need systemd escaping;
-    // refuse them rather than risk a broken or misread ExecStart line.
-    ensure!(
-        !text.contains(['"', '\\', '\n']),
-        "unsupported character in the snowd path: {text}"
-    );
-    // `%` starts a systemd specifier (like `%h`); `%%` is a literal `%`.
-    let mut command = format!("\"{}\"", text.replace('%', "%%"));
-    for arg in args {
-        command.push(' ');
-        command.push_str(arg);
-    }
-    Ok(TEMPLATE.replace(PLACEHOLDER, &command))
+    Ok(snowlauncher_core::packaging::render_unit(snowd, args)?)
 }
+
+pub const UNIT_NAME: &str = "snowd.service";
 
 /// One action of an install or uninstall.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,17 +242,19 @@ mod tests {
 
     #[test]
     fn template_has_restart_limits() {
-        assert!(TEMPLATE.contains("Restart=on-failure"));
-        assert!(TEMPLATE.contains("StartLimitIntervalSec=600"));
-        assert!(TEMPLATE.contains("StartLimitBurst=3"));
-        assert!(TEMPLATE.contains("ExecStart=@SNOWD@"));
+        assert!(snowlauncher_core::packaging::SERVICE_TEMPLATE.contains("Restart=on-failure"));
+        assert!(
+            snowlauncher_core::packaging::SERVICE_TEMPLATE.contains("StartLimitIntervalSec=600")
+        );
+        assert!(snowlauncher_core::packaging::SERVICE_TEMPLATE.contains("StartLimitBurst=3"));
+        assert!(snowlauncher_core::packaging::SERVICE_TEMPLATE.contains("ExecStart=@SNOWD@"));
     }
 
     #[test]
     fn renders_quoted_exec_start() {
         let unit = render_unit(Path::new(SNOWD), &[]).unwrap();
         assert!(unit.contains("\nExecStart=\"/home/user/.cargo/bin/snowd\"\n"));
-        assert!(!unit.contains(PLACEHOLDER));
+        assert!(!unit.contains("@SNOWD@"));
     }
 
     #[test]
