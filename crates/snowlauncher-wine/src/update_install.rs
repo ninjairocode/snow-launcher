@@ -191,6 +191,26 @@ mod tests {
         assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 
+    /// The whole path against the real GitHub release and Snow's real key:
+    /// `SNOW_E2E_APPIMAGE` is a copy of an older AppImage (its folder is
+    /// changed), `SNOW_E2E_CURRENT` its version (default 0.1.0).
+    #[test]
+    #[ignore = "talks to GitHub and replaces the AppImage in SNOW_E2E_APPIMAGE"]
+    fn updates_a_real_appimage_from_github() {
+        let appimage = PathBuf::from(std::env::var_os("SNOW_E2E_APPIMAGE").unwrap());
+        let current = std::env::var("SNOW_E2E_CURRENT").unwrap_or_else(|_| "0.1.0".to_owned());
+        let latest = crate::update_check::fetch_latest();
+        let release = snowlauncher_core::update::update_to(&current, latest)
+            .expect("GitHub has a newer, signed release");
+        let installed = install_update(&release, &appimage).unwrap();
+        println!(
+            "updated to {} at {}",
+            release.version,
+            installed.appimage.display()
+        );
+        println!("previous kept at {}", installed.previous.display());
+    }
+
     #[test]
     fn the_way_back_sits_next_to_the_appimage() {
         assert_eq!(

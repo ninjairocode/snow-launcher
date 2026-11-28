@@ -47,8 +47,9 @@ fn now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// GitHub's latest release, through `curl`.
-fn fetch_latest() -> Option<Release> {
+/// GitHub's latest release, through `curl` (no cache: see
+/// [`available_update`]).
+pub fn fetch_latest() -> Option<Release> {
     let output = Command::new("curl")
         .args(["--fail", "--silent", "--show-error", "--location"])
         .args(["--max-time", "15"])
