@@ -75,6 +75,22 @@ mod tests {
         assert!(!is_online(0)); // UNKNOWN
     }
 
+    /// A system without NetworkManager: the client is pointed at the session
+    /// bus, where NetworkManager never is. `snowd` must still start (the
+    /// client is created) and every question must fail quickly, not hang;
+    /// the callers then carry on (see `resume` and `connections`).
+    #[tokio::test]
+    #[ignore = "needs a D-Bus session bus"]
+    async fn missing_networkmanager_does_not_stop_snowd() {
+        let bus = zbus::Connection::session().await.unwrap();
+        let mut monitor = NmNetworkMonitor::new(&bus).await.unwrap();
+        let quick = std::time::Duration::from_secs(5);
+        let online = tokio::time::timeout(quick, monitor.is_online()).await;
+        assert!(matches!(online, Ok(Err(_))), "{online:?}");
+        let wait = tokio::time::timeout(quick, monitor.wait_online()).await;
+        assert!(matches!(wait, Ok(Err(_))), "{wait:?}");
+    }
+
     /// Run with `cargo test -p snowlauncher-daemon -- --ignored` on a
     /// machine that is online and uses NetworkManager.
     #[tokio::test]

@@ -51,6 +51,7 @@ const LAUNCHER_APP_PATH: &str = "/io/github/ninjairocode/SnowLauncher";
 struct Item {
     theme_path: String,
     tooltip: String,
+    actions: mpsc::UnboundedSender<TrayAction>,
 }
 
 #[zbus::interface(name = "org.kde.StatusNotifierItem")]
@@ -106,9 +107,15 @@ impl Item {
         )
     }
 
-    // GNOME's AppIndicator opens the menu on any click (E12); hosts that
-    // do send these get nothing surprising.
-    fn activate(&self, _x: i32, _y: i32) {}
+    /// The primary click on KDE Plasma, waybar, XFCE... (the menu is on
+    /// the secondary one): opens Snow's window, like other launchers.
+    /// GNOME's AppIndicator opens the menu on a click (E12) and sends this
+    /// on a double click.
+    fn activate(&self, _x: i32, _y: i32) {
+        if self.actions.send(TrayAction::OpenLauncher).is_err() {
+            warn!("tray action dropped: the action runner stopped");
+        }
+    }
 
     fn secondary_activate(&self, _x: i32, _y: i32) {}
 
@@ -366,6 +373,7 @@ async fn serve(bus: &zbus::Connection, mut status: watch::Receiver<Status>) -> R
             Item {
                 theme_path: theme_path.display().to_string(),
                 tooltip: line.clone(),
+                actions: actions.clone(),
             },
         )
         .await
