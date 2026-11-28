@@ -32,8 +32,9 @@ use snowlauncher_wine::installer_cache::choose_installer;
 use snowlauncher_wine::user_service;
 
 use crate::state::{
-    BattlenetView, GameCard, House, Illustration, SessionTracker, StatusRow, game_cards,
-    house_text, install_text, open_message, play_message, read_house, status_rows,
+    BattlenetView, GameCard, House, Illustration, SessionTracker, SetupState, StatusRow,
+    game_cards, house_text, install_text, open_message, play_message, read_house, setup_text,
+    status_rows,
 };
 
 const APP_ID: &str = "io.github.ninjairocode.SnowLauncher";
@@ -62,6 +63,8 @@ struct App {
     games: FactoryVecDeque<GameRow>,
     /// An action is running: buttons are disabled until it ends.
     busy: bool,
+    /// The house being set up by itself (first run).
+    setup: Option<SetupState>,
     /// A newer Snow Launcher, found on GitHub (AppImage only).
     update: Option<snowlauncher_core::update::Release>,
     update_phase: UpdatePhase,
@@ -78,10 +81,45 @@ impl App {
     }
 
     fn text(&self) -> (Illustration, &'static str, String) {
-        match (&self.house, &self.install) {
-            (House::NoBattlenet, Some((state, elapsed))) => install_text(state, *elapsed),
+        match (&self.house, &self.install, &self.setup) {
+            (House::Missing, _, Some(setup)) => setup_text(setup),
+            (House::NoBattlenet, Some((state, elapsed)), _) => install_text(state, *elapsed),
             _ => house_text(&self.house, self.battlenet),
         }
+    }
+
+    /// "Try Again" after the setup could not run or failed.
+    fn offers_setup_retry(&self) -> bool {
+        matches!(
+            self.setup,
+            Some(SetupState::Missing(_) | SetupState::Failed(_))
+        )
+    }
+
+    /// Sets the house up by itself (first run), on a worker thread that
+    /// sends each step back.
+    fn start_setup(&mut self, sender: &ComponentSender<Self>) {
+        if matches!(self.setup, Some(SetupState::Creating { .. })) {
+            return;
+        }
+        self.setup = Some(SetupState::Creating {
+            step: String::new(),
+            number: 0,
+            total: 0,
+        });
+        sender.spawn_command(|out| {
+            use snowlauncher_wine::first_run::{FirstRunError, create_default_house};
+            let result = create_default_house(|step, number, total| {
+                out.emit(CommandOutput::SetupStep(step.to_string(), number, total));
+            });
+            out.emit(match result {
+                Ok(_) => CommandOutput::SetupDone,
+                Err(FirstRunError::Missing(missing)) => CommandOutput::SetupMissing(
+                    missing.iter().map(|m| m.explain().to_owned()).collect(),
+                ),
+                Err(error) => CommandOutput::SetupFailed(error.to_string()),
+            });
+        });
     }
 
     /// Shows `cards` in the games list, rebuilding it only if it changed.
@@ -259,6 +297,7 @@ enum Msg {
     UpdateButton,
     InstallBattlenet,
     OpenDownloadPage,
+    RetrySetup,
     /// Stop `snowd` and close the window. Battle.net stays open.
     QuitSnow,
     ImportGame,
@@ -279,6 +318,10 @@ enum CommandOutput {
     Installing(InstallState, Duration),
     InstallFailed(String),
     Games(Vec<GameCard>),
+    SetupStep(String, usize, usize),
+    SetupMissing(Vec<String>),
+    SetupFailed(String),
+    SetupDone,
     UpdateFound(Option<snowlauncher_core::update::Release>),
     UpdateInstalled(Result<(), String>),
     SnowdStarted(Result<user_service::ServiceUpdate, String>),
@@ -389,6 +432,16 @@ impl Component for App {
                                     #[watch]
                                     set_sensitive: model.can_act(),
                                     connect_clicked => Msg::OpenBattlenet,
+                                },
+                                gtk::Button {
+                                    set_label: "Try Again",
+                                    set_halign: gtk::Align::Center,
+                                    set_margin_top: 18,
+                                    add_css_class: "pill",
+                                    add_css_class: "suggested-action",
+                                    #[watch]
+                                    set_visible: model.offers_setup_retry(),
+                                    connect_clicked => Msg::RetrySetup,
                                 },
                                 gtk::Box {
                                     set_orientation: gtk::Orientation::Horizontal,
@@ -506,7 +559,7 @@ impl Component for App {
         let games = FactoryVecDeque::builder()
             .launch(gtk::ListBox::default())
             .forward(sender.input_sender(), Msg::Play);
-        let model = App {
+        let mut model = App {
             rows: Vec::new(),
             house: read_house(),
             art: Illustrations::render(root.scale_factor()),
@@ -515,9 +568,14 @@ impl Component for App {
             games,
             busy: false,
             install: None,
+            setup: None,
             update: None,
             update_phase: UpdatePhase::Available,
         };
+        // First run: no house yet, so set it up by itself.
+        if model.house == House::Missing {
+            model.start_setup(&sender);
+        }
         let games_list = model.games.widget();
         let widgets = view_output!();
         add_app_actions(&sender);
@@ -661,6 +719,7 @@ impl Component for App {
                 });
             }
             Msg::InstallBattlenet => self.install(&sender),
+            Msg::RetrySetup => self.start_setup(&sender),
             Msg::ImportGame => {
                 if let House::Ready { library, .. } = &self.house {
                     let refresh = sender.input_sender().clone();
@@ -732,6 +791,24 @@ impl Component for App {
                 }
             }
             CommandOutput::Games(cards) => self.set_cards(cards),
+            CommandOutput::SetupStep(step, number, total) => {
+                self.setup = Some(SetupState::Creating {
+                    step,
+                    number,
+                    total,
+                });
+            }
+            CommandOutput::SetupMissing(missing) => self.setup = Some(SetupState::Missing(missing)),
+            CommandOutput::SetupFailed(problem) => self.setup = Some(SetupState::Failed(problem)),
+            CommandOutput::SetupDone => {
+                self.setup = None;
+                self.house = read_house();
+                let toast = adw::Toast::builder()
+                    .title("Snow's house is ready. Next: install Battle.net.")
+                    .use_markup(false)
+                    .build();
+                widgets.toasts.add_toast(toast);
+            }
             CommandOutput::UpdateFound(release) => self.update = release,
             CommandOutput::UpdateInstalled(Ok(())) => self.update_phase = UpdatePhase::Installed,
             CommandOutput::UpdateInstalled(Err(problem)) => {

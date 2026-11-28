@@ -195,7 +195,8 @@ pub fn house_text(house: &House, battlenet: BattlenetView) -> (Illustration, &'s
         (House::NoBattlenet, _) => (
             Illustration::Empty,
             "Battle.net is not installed",
-            "Install it with `snowctl house install-battlenet --installer PATH`.",
+            "Download Blizzard's installer from the official page, then press Install \
+             Battle.net: Snow checks Blizzard's signature before running it.",
         ),
         (House::Ready { .. }, BattlenetView::Closed) => (
             Illustration::Lights(0),
@@ -267,6 +268,62 @@ pub fn install_text(
             Illustration::Empty,
             "The installation stopped",
             stopped("It took more than 30 minutes"),
+        ),
+    }
+}
+
+/// The house being set up by itself on the first run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetupState {
+    /// Step `number` of `total` is running.
+    Creating {
+        step: String,
+        number: usize,
+        total: usize,
+    },
+    /// Tools the user must install first, explained.
+    Missing(Vec<String>),
+    Failed(String),
+}
+
+/// Illustration, title and description while the house is set up.
+pub fn setup_text(setup: &SetupState) -> (Illustration, &'static str, String) {
+    match setup {
+        SetupState::Creating {
+            step,
+            number,
+            total,
+        } => {
+            // The lights come on as the steps go: 1, 2, then 3.
+            let lights = if *total == 0 {
+                1
+            } else {
+                (number * 3).div_ceil(*total).clamp(1, 3)
+            };
+            let text = if *number == 0 {
+                "Getting ready…".to_owned()
+            } else {
+                format!("Step {number} of {total}: {step}.")
+            };
+            (
+                Illustration::Lights(lights),
+                "Setting up Snow's house…",
+                text,
+            )
+        }
+        SetupState::Missing(what) => (
+            Illustration::Empty,
+            "Almost ready",
+            format!(
+                "Snow needs {}. Install {}, then press Try Again.",
+                what.join(", and "),
+                if what.len() > 1 { "them" } else { "it" }
+            ),
+        ),
+        SetupState::Failed(problem) => (
+            Illustration::Empty,
+            "The house could not be set up",
+            problem.clone(),
         ),
     }
 }
@@ -379,7 +436,7 @@ mod tests {
         assert!(
             house_text(&House::NoBattlenet, closed)
                 .2
-                .contains("install-battlenet")
+                .contains("Install Battle.net")
         );
         let ready = House::Ready {
             prefix: PathBuf::from("/pfx"),
@@ -485,6 +542,30 @@ mod tests {
         assert_eq!(cards[0].launch_code.as_deref(), Some("WoWF"));
         assert!(cards[1].detail.contains("Open Battle.net once"));
         assert_eq!(cards[1].launch_code, None);
+    }
+
+    #[test]
+    fn setup_texts() {
+        let creating = |number| SetupState::Creating {
+            step: "set the Windows version to win11".to_owned(),
+            number,
+            total: 6,
+        };
+        let lights: Vec<Illustration> = [1, 2, 4, 6]
+            .into_iter()
+            .map(|n| setup_text(&creating(n)).0)
+            .collect();
+        assert_eq!(lights, [1, 1, 2, 3].map(Illustration::Lights).to_vec());
+        assert_eq!(
+            setup_text(&creating(2)).2,
+            "Step 2 of 6: set the Windows version to win11."
+        );
+        let (art, title, text) = setup_text(&SetupState::Missing(vec!["umu-launcher".to_owned()]));
+        assert_eq!((art, title), (Illustration::Empty, "Almost ready"));
+        assert!(
+            text.contains("umu-launcher") && text.contains("Try Again"),
+            "{text}"
+        );
     }
 
     #[test]

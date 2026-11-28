@@ -5,6 +5,7 @@ pub mod config_file;
 pub mod daemon_client;
 pub mod desktop;
 pub mod desktop_entry;
+pub mod first_run;
 pub mod game_icon;
 pub mod house;
 pub mod import;
