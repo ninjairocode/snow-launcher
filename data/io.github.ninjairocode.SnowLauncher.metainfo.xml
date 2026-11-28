@@ -46,6 +46,15 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.1" date="2026-11-28">
+      <description>
+        <p>Snow Launcher brings everything it needs except Proton.</p>
+        <ul>
+          <li>umu-launcher is built in: it no longer needs to be installed, nor Lutris</li>
+          <li>A click on the tray icon opens Snow's window on KDE Plasma and other desktops; the menu is on the other button</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-11-28">
       <description>
         <p>Snow Launcher sets itself up on the first run.</p>
