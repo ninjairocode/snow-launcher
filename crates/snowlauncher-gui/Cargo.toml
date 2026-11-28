@@ -11,11 +11,17 @@ authors.workspace = true
 name = "snow-launcher"
 path = "src/main.rs"
 
+[features]
+default = ["bundled-umu"]
+# umu-run built in (see snowlauncher-wine); off for a package that depends
+# on the system's umu-launcher.
+bundled-umu = ["snowlauncher-wine/bundled-umu"]
+
 [dependencies]
 libadwaita = { version = "0.8", features = ["v1_5"] }
 relm4 = { version = "0.10", features = ["libadwaita", "gnome_46"] }
 snowlauncher-core = { version = "0.3.0", path = "../snowlauncher-core" }
-snowlauncher-wine = { version = "0.3.0", path = "../snowlauncher-wine" }
+snowlauncher-wine = { version = "0.3.0", path = "../snowlauncher-wine", default-features = false }
 tokio = { version = "1.54.1", features = ["time"] }
 
 [lints]

@@ -11,13 +11,19 @@ authors.workspace = true
 name = "snowd"
 path = "src/main.rs"
 
+[features]
+default = ["bundled-umu"]
+# umu-run built in (see snowlauncher-wine); off for a package that depends
+# on the system's umu-launcher.
+bundled-umu = ["snowlauncher-wine/bundled-umu"]
+
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 directories = "6.0.0"
 futures-util = { version = "0.3.34", default-features = false }
 snowlauncher-core = { version = "0.3.0", path = "../snowlauncher-core" }
-snowlauncher-wine = { version = "0.3.0", path = "../snowlauncher-wine" }
+snowlauncher-wine = { version = "0.3.0", path = "../snowlauncher-wine", default-features = false }
 tokio = { version = "1.54.1", features = ["rt", "macros", "signal", "time", "sync", "process"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
