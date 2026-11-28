@@ -46,6 +46,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.2" date="2026-11-28">
+      <description>
+        <p>Works with more Protons, and keeps Battle.net at the right size.</p>
+        <ul>
+          <li>Uses another Proton, such as Valve's from Steam, when there is no GE-Proton (GE-Proton stays recommended)</li>
+          <li>Battle.net follows a change of the screen's scale the next time it opens, with a backup of its settings first</li>
+          <li>A Battle.net size setting in Preferences: Automatic, or 100% to 250%</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-11-28">
       <description>
         <p>Snow Launcher brings everything it needs except Proton.</p>
