@@ -182,6 +182,22 @@ pub fn battlenet_pid(prefix: &Path) -> Result<Option<u32>, HouseError> {
 /// hands the request to the running one. No arguments opens (or brings
 /// back) the window; `--exec=launch <code>` opens a game (E5).
 pub fn run_battlenet(runner: &UmuRunner, args: &[&str]) -> Result<BattlenetRun, HouseError> {
+    open_battlenet(runner, args, true)
+}
+
+/// [`run_battlenet`] for the automatic opening at login: Battle.net's
+/// size follows a size the user picked, but not the screen's scale, which
+/// the desktop may not have published yet (see
+/// `snowlauncher_core::display::size_to_apply`).
+pub fn run_battlenet_at_login(runner: &UmuRunner) -> Result<BattlenetRun, HouseError> {
+    open_battlenet(runner, &[], false)
+}
+
+fn open_battlenet(
+    runner: &UmuRunner,
+    args: &[&str],
+    follow_desktop: bool,
+) -> Result<BattlenetRun, HouseError> {
     let exe = runner.prefix.join(snowlauncher_core::house::BATTLENET_EXE);
     if !exe.is_file() {
         return Err(HouseError::Step {
@@ -202,7 +218,7 @@ pub fn run_battlenet(runner: &UmuRunner, args: &[&str]) -> Result<BattlenetRun, 
         // Opening from closed: the moment to follow a new screen scale or
         // "Battle.net size". A failure is reported, not a reason to stay
         // closed.
-        let size = check_size(runner);
+        let size = check_size(runner, follow_desktop);
         // Battle.net keeps running after we return. A thread waits for it
         // so that, once it exits, it does not linger as a zombie in a
         // long-running caller (the GUI, snowd).
@@ -233,8 +249,12 @@ pub fn wanted_size() -> snowlauncher_core::display::DpiChoice {
     snowlauncher_core::display::choose_dpi(scale, crate::desktop::desktop_dpi())
 }
 
-fn check_size(runner: &UmuRunner) -> SizeCheck {
-    let wanted = wanted_size().dpi;
+fn check_size(runner: &UmuRunner, follow_desktop: bool) -> SizeCheck {
+    let choice = wanted_size();
+    if !snowlauncher_core::display::size_to_apply(choice, follow_desktop) {
+        return SizeCheck::Same;
+    }
+    let wanted = choice.dpi;
     match change_size(runner, wanted) {
         Ok(None) => SizeCheck::Same,
         Ok(Some(from)) => SizeCheck::Changed { from, to: wanted },

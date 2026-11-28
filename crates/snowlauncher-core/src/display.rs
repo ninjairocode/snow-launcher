@@ -102,9 +102,40 @@ pub fn choose_dpi(setting: UiScale, desktop_dpi: Option<u32>) -> DpiChoice {
     }
 }
 
+/// Whether opening Battle.net may set its size to `choice`: a size the
+/// user picked, always; the desktop's, only when `follow_desktop`. Right
+/// after login the desktop may not have published the real scale yet
+/// (seen on GNOME: gsd-xsettings started without the scale, and a 200%
+/// screen made Battle.net 100%), so the automatic opening at login does
+/// not follow it. With nothing known
+/// (Wine's default), never: that is a guess, not a change of scale.
+pub fn size_to_apply(choice: DpiChoice, follow_desktop: bool) -> bool {
+    match choice.source {
+        DpiSource::UserSetting => true,
+        DpiSource::Desktop => follow_desktop,
+        DpiSource::Default => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_trusted_size_is_applied() {
+        let picked = choose_dpi(UiScale::Percent(150), Some(192));
+        let desktop = choose_dpi(UiScale::Auto, Some(96));
+        let unknown = choose_dpi(UiScale::Auto, None);
+        // A size the user picked applies, even at login.
+        assert!(size_to_apply(picked, false));
+        assert!(size_to_apply(picked, true));
+        // The desktop's: when the user opens Battle.net, not at login.
+        assert!(size_to_apply(desktop, true));
+        assert!(!size_to_apply(desktop, false));
+        // Nothing known: never (it used to fall back to 100%).
+        assert!(!size_to_apply(unknown, true));
+        assert!(!size_to_apply(unknown, false));
+    }
 
     fn auto(desktop: Option<u32>) -> u32 {
         choose_dpi(UiScale::Auto, desktop).dpi

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use snowlauncher_core::house::{BATTLENET_EXE, opens_battlenet_at_start};
 use snowlauncher_wine::house::{
-    battlenet_pid, load_record, open_house, record_path, run_battlenet, write_atomic,
+    battlenet_pid, load_record, open_house, record_path, run_battlenet_at_login, write_atomic,
 };
 use tracing::{info, warn};
 
@@ -49,7 +49,7 @@ fn open_if_asked(enabled: bool, mark: Option<&Path>) -> Outcome {
         let _ = write_atomic(mark, b"");
     }
     match open_house() {
-        Ok((_, runner)) => match run_battlenet(&runner, &[]) {
+        Ok((_, runner)) => match run_battlenet_at_login(&runner) {
             Ok(_) => Outcome::Opened,
             Err(error) => Outcome::Failed(error.to_string()),
         },
