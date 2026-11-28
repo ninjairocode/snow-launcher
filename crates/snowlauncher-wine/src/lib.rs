@@ -16,4 +16,5 @@ pub mod procfs;
 pub mod runtime;
 pub mod signature;
 pub mod update_check;
+pub mod update_install;
 pub mod user_service;
