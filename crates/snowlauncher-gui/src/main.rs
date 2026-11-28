@@ -62,6 +62,8 @@ struct App {
     games: FactoryVecDeque<GameRow>,
     /// An action is running: buttons are disabled until it ends.
     busy: bool,
+    /// A newer Snow Launcher, found on GitHub (AppImage only).
+    update: Option<snowlauncher_core::update::Release>,
     /// Battle.net being installed from the window: last state and time.
     install: Option<(InstallState, Duration)>,
 }
@@ -127,6 +129,12 @@ impl App {
                 out.emit(CommandOutput::InstallFailed(error.to_string()));
             }
         });
+    }
+
+    fn update_title(&self) -> String {
+        self.update.as_ref().map_or_else(String::new, |release| {
+            format!("Snow Launcher {} is available", release.version)
+        })
     }
 
     /// The illustration's width in logical pixels.
@@ -212,6 +220,8 @@ enum Msg {
     Scale(i32),
     Preferences,
     About,
+    /// Open the page of the newer release.
+    SeeUpdate,
     InstallBattlenet,
     OpenDownloadPage,
     /// Stop `snowd` and close the window. Battle.net stays open.
@@ -234,6 +244,7 @@ enum CommandOutput {
     Installing(InstallState, Duration),
     InstallFailed(String),
     Games(Vec<GameCard>),
+    UpdateFound(Option<snowlauncher_core::update::Release>),
     SnowdStarted(Result<(), String>),
     SnowStopped(Result<(), String>),
 }
@@ -258,6 +269,14 @@ impl Component for App {
                         set_tooltip_text: Some("Main menu"),
                         set_menu_model: Some(&main_menu()),
                     },
+                },
+                add_top_bar = &adw::Banner {
+                    set_button_label: Some("See Release"),
+                    #[watch]
+                    set_title: &model.update_title(),
+                    #[watch]
+                    set_revealed: model.update.is_some(),
+                    connect_button_clicked => Msg::SeeUpdate,
                 },
 
                 #[wrap(Some)]
@@ -459,6 +478,7 @@ impl Component for App {
             games,
             busy: false,
             install: None,
+            update: None,
         };
         let games_list = model.games.widget();
         let widgets = view_output!();
@@ -467,6 +487,27 @@ impl Component for App {
         let kind = user_service::install_kind();
         if let Err(error) = snowlauncher_wine::desktop_entry::ensure_desktop_entry(&kind) {
             eprintln!("snow-launcher: could not write the menu entry: {error}");
+        }
+
+        // A newer Snow, only as an AppImage and if the user did not turn
+        // it off; off the window's thread (it may ask GitHub).
+        if let Some(current) = version_for_updates() {
+            sender.spawn_oneshot_command(move || {
+                // Debug builds: `SNOW_UPDATE_TEST_JSON=file` reads a GitHub
+                // answer from that file instead of asking GitHub.
+                #[cfg(debug_assertions)]
+                if let Some(json) = std::env::var_os("SNOW_UPDATE_TEST_JSON")
+                    .and_then(|path| std::fs::read_to_string(path).ok())
+                {
+                    let latest = snowlauncher_core::update::parse_latest_release(&json);
+                    return CommandOutput::UpdateFound(snowlauncher_core::update::update_to(
+                        &current, latest,
+                    ));
+                }
+                CommandOutput::UpdateFound(snowlauncher_wine::update_check::available_update(
+                    &current,
+                ))
+            });
         }
 
         // With "Start Snow at login" off, or after "Quit Snow Launcher",
@@ -563,6 +604,17 @@ impl Component for App {
         match message {
             Msg::Preferences => preferences::dialog().present(Some(root)),
             Msg::About => about_dialog().present(Some(root)),
+            Msg::SeeUpdate => {
+                if let Some(release) = &self.update {
+                    let opened = gtk::gio::AppInfo::launch_default_for_uri(
+                        &release.page,
+                        gtk::gio::AppLaunchContext::NONE,
+                    );
+                    if let Err(error) = opened {
+                        eprintln!("snow-launcher: could not open {}: {error}", release.page);
+                    }
+                }
+            }
             Msg::QuitSnow => {
                 sender.spawn_oneshot_command(|| {
                     let result = match user_service::is_active() {
@@ -644,6 +696,7 @@ impl Component for App {
                 }
             }
             CommandOutput::Games(cards) => self.set_cards(cards),
+            CommandOutput::UpdateFound(release) => self.update = release,
             CommandOutput::SnowdStarted(Err(problem)) => {
                 eprintln!("snow-launcher: could not start snowd: {problem}");
             }
@@ -825,6 +878,26 @@ fn about_dialog() -> adw::AboutDialog {
     // GPL 3.0 above means "version 3 or later", as in Cargo.toml.
     about.add_acknowledgement_section(Some("Developed with the help of"), &["Claude (Anthropic)"]);
     about
+}
+
+/// The version to compare with GitHub's latest release, or `None` when
+/// Snow does not look: not an AppImage (a package is updated by the
+/// system), or `[updates] check` is off. Debug builds can pretend with
+/// `SNOW_UPDATE_TEST_CURRENT=0.0.9`, to see the banner.
+fn version_for_updates() -> Option<String> {
+    #[cfg(debug_assertions)]
+    if let Ok(pretend) = std::env::var("SNOW_UPDATE_TEST_CURRENT") {
+        return Some(pretend);
+    }
+    let checks = snowlauncher_wine::config_file::default_config_path()
+        .and_then(|path| {
+            snowlauncher_wine::config_file::read_config(&path)
+                .ok()
+                .flatten()
+        })
+        .is_none_or(|loaded| loaded.config.updates.check);
+    (user_service::install_kind().offers_updates() && checks)
+        .then(|| snowlauncher_wine::update_check::CURRENT_VERSION.to_owned())
 }
 
 /// The header's menu.
