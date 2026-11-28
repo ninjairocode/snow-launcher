@@ -125,8 +125,8 @@ fn ge_proton_version(name: &str) -> Option<(u32, u32)> {
     Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
-/// `umu-run`: the one bundled with Snow (AppImage), else from `PATH`,
-/// else the copy bundled with Lutris.
+/// `umu-run`: the one built into Snow, else from `PATH`, else the copy
+/// bundled with Lutris.
 pub fn find_umu_run() -> Option<PathBuf> {
     bundled_umu_run()
         .or_else(|| on_path("umu-run"))
@@ -147,31 +147,42 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
     })
 }
 
-/// The `umu-run` shipped next to Snow's programs (in the AppImage), run
-/// from a copy kept in `~/.local/share/snow-launcher/umu/`: the
-/// AppImage's mount goes away when the program that mounted it quits,
-/// and `umu-run` (a Python zipapp, read as it goes) must outlive it.
+/// umu-launcher's `umu-run` (a Python zipapp), built into the programs
+/// from `third_party/umu-launcher/` (see its README for the version).
+#[cfg(feature = "bundled-umu")]
+pub const BUNDLED_UMU: &[u8] = include_bytes!("../../../third_party/umu-launcher/umu-run");
+/// SHA-256 of [`BUNDLED_UMU`], as recorded in `third_party/umu-launcher/`
+/// (checked by a test).
+#[cfg(all(test, feature = "bundled-umu"))]
+const BUNDLED_UMU_SHA256: &str = "d0005a58602041229cc467dab03dc0c0b9e8cce09a8145b16b7683244cf17804";
+
+/// The built-in `umu-run`, written out once to
+/// `~/.local/share/snow-launcher/umu/<hash>/umu-run` (a program cannot
+/// run from inside another one, and an AppImage's own files go away when
+/// it quits, while `umu-run` must outlive whoever started Battle.net).
+#[cfg(feature = "bundled-umu")]
 fn bundled_umu_run() -> Option<PathBuf> {
-    let bundled = env::current_exe().ok()?.with_file_name("umu-run");
-    if !is_executable(&bundled) {
-        return None;
-    }
     let kept = BaseDirs::new()?.data_dir().join("snow-launcher/umu");
-    // If the copy cannot be made (a full disk...), the system's umu-run
-    // is next in line.
-    keep_copy(&bundled, &kept).ok()
+    // If it cannot be written (a full disk...), the system's umu-run is
+    // next in line.
+    keep_copy(BUNDLED_UMU, &kept).ok()
 }
 
-/// Copies `source` to `dir/<content hash>/umu-run`, unless it is already
+#[cfg(not(feature = "bundled-umu"))]
+fn bundled_umu_run() -> Option<PathBuf> {
+    None
+}
+
+/// Writes `bytes` to `dir/<content hash>/umu-run`, unless it is already
 /// there. A copy is never rewritten: one in use keeps running unchanged
-/// while a newer AppImage brings its own.
-fn keep_copy(source: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+/// while a newer Snow brings its own.
+#[cfg_attr(not(feature = "bundled-umu"), allow(dead_code))]
+fn keep_copy(bytes: &[u8], dir: &Path) -> std::io::Result<PathBuf> {
     use sha2::{Digest, Sha256};
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
-    let bytes = fs::read(source)?;
-    let hash: String = Sha256::digest(&bytes)
+    let hash: String = Sha256::digest(bytes)
         .iter()
         .take(8)
         .map(|byte| format!("{byte:02x}"))
@@ -190,7 +201,7 @@ fn keep_copy(source: &Path, dir: &Path) -> std::io::Result<PathBuf> {
         .truncate(true)
         .mode(0o755)
         .open(&tmp)?;
-    file.write_all(&bytes)?;
+    file.write_all(bytes)?;
     file.set_permissions(fs::Permissions::from_mode(0o755))?;
     file.sync_all()?;
     drop(file);
@@ -210,21 +221,33 @@ mod tests {
     #[test]
     fn keeps_one_copy_per_umu_version() {
         let tmp = tempfile::tempdir().unwrap();
-        let source = tmp.path().join("umu-run");
         let kept = tmp.path().join("kept");
-        fs::write(&source, b"first").unwrap();
-        let first = keep_copy(&source, &kept).unwrap();
+        let first = keep_copy(b"first", &kept).unwrap();
         assert!(is_executable(&first));
         assert_eq!(fs::read(&first).unwrap(), b"first");
-        assert_eq!(keep_copy(&source, &kept).unwrap(), first);
+        assert_eq!(keep_copy(b"first", &kept).unwrap(), first);
 
         // A newer umu goes to a folder of its own; the old copy is untouched.
-        fs::write(&source, b"second").unwrap();
-        let second = keep_copy(&source, &kept).unwrap();
+        let second = keep_copy(b"second", &kept).unwrap();
         assert_ne!(second, first);
         assert_eq!(fs::read(&first).unwrap(), b"first");
         assert_eq!(fs::read(&second).unwrap(), b"second");
         assert!(!second.with_file_name("umu-run.tmp").exists());
+    }
+
+    /// The file in `third_party/` is the one recorded (and in its README).
+    #[cfg(feature = "bundled-umu")]
+    #[test]
+    fn the_built_in_umu_is_the_recorded_one() {
+        use sha2::{Digest, Sha256};
+        let hash: String = Sha256::digest(BUNDLED_UMU)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(hash, BUNDLED_UMU_SHA256);
+        let readme = include_str!("../../../third_party/umu-launcher/README.md");
+        assert!(readme.contains(BUNDLED_UMU_SHA256), "update the README too");
+        assert!(BUNDLED_UMU.starts_with(b"#!/usr/bin/env python3"));
     }
 
     #[test]

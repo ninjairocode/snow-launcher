@@ -65,9 +65,8 @@ ways. Snow Launcher is a companion focused on that one setup:
 - A GE-Proton build (for example, from
   [ProtonPlus](https://github.com/Vysp3r/ProtonPlus))
 - Python 3, which almost every distribution already has (for
-  [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher),
-  which the AppImage brings along; a build from source uses the system's
-  umu-launcher, or Lutris's)
+  [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which
+  Snow brings along)
 
 ## Install
 
@@ -105,7 +104,8 @@ maintainer's signature, and put in place of the old one, which is kept as
 ## Install from source
 
 For development. Needs [Rust](https://rustup.rs/) 1.85 or newer and the GTK 4
-and libadwaita development packages.
+and libadwaita development packages. umu-launcher comes built in, as in the
+AppImage (`third_party/umu-launcher/`).
 
 ```sh
 git clone https://github.com/ninjairocode/snow-launcher.git

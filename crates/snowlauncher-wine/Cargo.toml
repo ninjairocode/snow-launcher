@@ -7,6 +7,12 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+default = ["bundled-umu"]
+# umu-launcher's umu-run, built into the programs (third_party/umu-launcher).
+# A distribution package that depends on its own umu-launcher turns it off.
+bundled-umu = []
+
 [dependencies]
 authenticode = { version = "0.6", features = ["object", "std"] }
 cms = "0.2"
