@@ -46,6 +46,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.2.0" date="2026-11-28">
+      <description>
+        <p>Snow Launcher keeps itself up to date as an AppImage.</p>
+        <ul>
+          <li>Tells when a newer version is out, and updates itself with one click</li>
+          <li>Updates are checked against the maintainer's signature before they are installed</li>
+          <li>Releases are now signed</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-28">
       <description>
         <p>First test release: the Battle.net house, a GNOME window and a tray icon.</p>
