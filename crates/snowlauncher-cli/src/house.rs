@@ -935,7 +935,8 @@ fn absolute(path: PathBuf, home: &Path, what: &str) -> Result<PathBuf> {
     Ok(expanded)
 }
 
-/// The configured runtime, else the newest GE-Proton found.
+/// The configured runtime, else the default one (the newest GE-Proton,
+/// else any other Proton found).
 fn pick_runtime(configured: Option<PathBuf>, home: &Path) -> Result<Runtime> {
     if let Some(path) = configured {
         let path = absolute(path, home, "runtime")?;
@@ -957,7 +958,7 @@ fn pick_runtime(configured: Option<PathBuf>, home: &Path) -> Result<Runtime> {
     }
     let runtimes = find_runtimes(&runtime_dirs());
     default_runtime(&runtimes).cloned().context(
-        "no GE-Proton found; install one (for example with ProtonPlus or \
+        "no Proton found; install GE-Proton (for example with ProtonPlus or \
          ProtonUp-Qt) or set `runtime` under [house] in config.toml",
     )
 }
