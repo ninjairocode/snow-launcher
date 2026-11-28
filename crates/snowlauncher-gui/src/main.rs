@@ -281,7 +281,7 @@ enum CommandOutput {
     Games(Vec<GameCard>),
     UpdateFound(Option<snowlauncher_core::update::Release>),
     UpdateInstalled(Result<(), String>),
-    SnowdStarted(Result<(), String>),
+    SnowdStarted(Result<user_service::ServiceUpdate, String>),
     SnowStopped(Result<(), String>),
 }
 
@@ -551,13 +551,17 @@ impl Component for App {
         // With "Start Snow at login" off, or after "Quit Snow Launcher",
         // opening the window is what starts Snow again.
         sender.spawn_oneshot_command(|| {
-            let result =
+            // An AppImage sets its service up by itself (first run, or
+            // after the AppImage moved).
+            let setup = user_service::ensure_service(&user_service::install_kind())
+                .map_err(|error| error.to_string());
+            let started =
                 if user_service::is_installed() && !user_service::is_active().unwrap_or(true) {
                     user_service::start().map_err(|error| error.to_string())
                 } else {
                     Ok(())
                 };
-            CommandOutput::SnowdStarted(result)
+            CommandOutput::SnowdStarted(setup.and_then(|setup| started.map(|()| setup)))
         });
         // The real scale is known once the window is on a monitor.
         let scale_sender = sender.input_sender().clone();
@@ -742,7 +746,26 @@ impl Component for App {
             CommandOutput::SnowdStarted(Err(problem)) => {
                 eprintln!("snow-launcher: could not start snowd: {problem}");
             }
-            CommandOutput::SnowdStarted(Ok(())) => {}
+            CommandOutput::SnowdStarted(Ok(update)) => {
+                let text = match update {
+                    user_service::ServiceUpdate::Installed => Some(
+                        "Snow now runs in the background: the tray icon and the protections while \
+                         you play start with your session (Preferences → Start Snow at login).",
+                    ),
+                    user_service::ServiceUpdate::Repointed => {
+                        Some("Snow's background service now runs this AppImage from its new place.")
+                    }
+                    user_service::ServiceUpdate::Unchanged => None,
+                };
+                if let Some(text) = text {
+                    let toast = adw::Toast::builder()
+                        .title(text)
+                        .use_markup(false)
+                        .timeout(10)
+                        .build();
+                    widgets.toasts.add_toast(toast);
+                }
+            }
             CommandOutput::SnowStopped(Ok(())) => relm4::main_application().quit(),
             CommandOutput::SnowStopped(Err(problem)) => {
                 let toast = adw::Toast::builder()

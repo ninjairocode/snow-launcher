@@ -60,6 +60,100 @@ impl InstallKind {
     }
 }
 
+/// The `snowd` user service, `@SNOWD@` standing for its command.
+pub const SERVICE_TEMPLATE: &str = include_str!("../../../data/systemd/snowd.service.in");
+const SERVICE_PLACEHOLDER: &str = "@SNOWD@";
+
+/// Why a service unit could not be written for a command.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum UnitError {
+    #[error("the snowd path must be absolute: {0}")]
+    NotAbsolute(String),
+    #[error("unsupported character in the snowd path: {0}")]
+    UnsupportedPath(String),
+    #[error("unsupported argument for the snowd service: {0:?}")]
+    UnsupportedArgument(Vec<String>),
+}
+
+/// The service unit running `program` with `args`: the program quoted for
+/// systemd, the arguments simple words only (like `snowd` for the
+/// AppImage), so nothing ever needs escaping.
+pub fn render_unit(program: &Path, args: &[String]) -> Result<String, UnitError> {
+    let simple = |arg: &String| {
+        !arg.is_empty()
+            && arg
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    if !args.iter().all(simple) {
+        return Err(UnitError::UnsupportedArgument(args.to_vec()));
+    }
+    let text = program.to_string_lossy();
+    if !program.is_absolute() {
+        return Err(UnitError::NotAbsolute(text.into_owned()));
+    }
+    // Quotes, backslashes, line breaks and non-UTF-8 would need systemd
+    // escaping: refused rather than risking a misread ExecStart line.
+    if program.to_str().is_none() || text.contains(['"', '\\', '\n']) {
+        return Err(UnitError::UnsupportedPath(text.into_owned()));
+    }
+    // `%` starts a systemd specifier (like `%h`); `%%` is a literal `%`.
+    let mut command = format!("\"{}\"", text.replace('%', "%%"));
+    for arg in args {
+        command.push(' ');
+        command.push_str(arg);
+    }
+    Ok(SERVICE_TEMPLATE.replace(SERVICE_PLACEHOLDER, &command))
+}
+
+/// The program an existing unit runs: the first, quoted, word of its
+/// `ExecStart` (as [`render_unit`] writes it).
+pub fn unit_program(unit: &str) -> Option<PathBuf> {
+    let exec = unit
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))?;
+    let quoted = exec.strip_prefix('"')?;
+    let end = quoted.find('"')?;
+    Some(PathBuf::from(quoted[..end].replace("%%", "%")))
+}
+
+/// What to do with the `snowd` service when the window opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServiceAction {
+    /// First run of an AppImage: no service yet, install and start it.
+    Install,
+    /// The service runs an AppImage that is gone (it was moved): point it
+    /// at this one.
+    Repoint,
+    /// Anything else: a package, a development build, or a service set up
+    /// for another install. Also a service the user turned off at login.
+    Leave,
+}
+
+/// Decides [`ServiceAction`] from how this copy was installed, the unit
+/// already there (if any) and whether a path exists.
+pub fn service_action(
+    kind: &InstallKind,
+    existing: Option<&str>,
+    exists: impl Fn(&Path) -> bool,
+) -> ServiceAction {
+    let InstallKind::AppImage(image) = kind else {
+        return ServiceAction::Leave;
+    };
+    let Some(unit) = existing else {
+        return ServiceAction::Install;
+    };
+    match unit_program(unit) {
+        Some(program) if program == *image => ServiceAction::Leave,
+        Some(program)
+            if program.extension().is_some_and(|ext| ext == "AppImage") && !exists(&program) =>
+        {
+            ServiceAction::Repoint
+        }
+        _ => ServiceAction::Leave,
+    }
+}
+
 /// The menu entry and the icon, as shipped in `data/` (the entry has
 /// `Exec=snow-launcher`, right for a package).
 pub const APP_ID: &str = "io.github.ninjairocode.SnowLauncher";
@@ -173,6 +267,70 @@ mod tests {
         assert!(
             entry.contains(r#"Exec="/home/u/My \"Apps\"/100%% \$x/Snow.AppImage""#),
             "{entry}"
+        );
+    }
+
+    #[test]
+    fn units_run_the_right_command() {
+        let unit = render_unit(Path::new(IMAGE), &["snowd".to_owned()]).unwrap();
+        assert!(
+            unit.contains(&format!("ExecStart=\"{IMAGE}\" snowd\n")),
+            "{unit}"
+        );
+        assert!(unit.contains("Restart=on-failure"));
+        assert_eq!(unit_program(&unit), Some(PathBuf::from(IMAGE)));
+        let odd = render_unit(Path::new("/home/u/100%/snowd"), &[]).unwrap();
+        assert_eq!(
+            unit_program(&odd),
+            Some(PathBuf::from("/home/u/100%/snowd"))
+        );
+        assert!(render_unit(Path::new("snowd"), &[]).is_err());
+        assert!(render_unit(Path::new("/a\"b/snowd"), &[]).is_err());
+        assert!(render_unit(Path::new(IMAGE), &["$(x)".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn the_service_is_installed_once_and_follows_a_moved_appimage() {
+        let here = InstallKind::AppImage(PathBuf::from(IMAGE));
+        let gone = |_: &Path| false;
+        let there = |_: &Path| true;
+        assert_eq!(service_action(&here, None, gone), ServiceAction::Install);
+
+        let same = render_unit(Path::new(IMAGE), &["snowd".to_owned()]).unwrap();
+        assert_eq!(
+            service_action(&here, Some(&same), gone),
+            ServiceAction::Leave
+        );
+
+        let old = render_unit(
+            Path::new("/home/u/Downloads/Snow.AppImage"),
+            &["snowd".to_owned()],
+        )
+        .unwrap();
+        assert_eq!(
+            service_action(&here, Some(&old), gone),
+            ServiceAction::Repoint
+        );
+        // Another AppImage that still exists: someone's choice, left alone.
+        assert_eq!(
+            service_action(&here, Some(&old), there),
+            ServiceAction::Leave
+        );
+
+        // A development build's service is never touched by an AppImage.
+        let dev = render_unit(Path::new("/home/u/.cargo/bin/snowd"), &[]).unwrap();
+        assert_eq!(
+            service_action(&here, Some(&dev), gone),
+            ServiceAction::Leave
+        );
+        // And only an AppImage sets the service up by itself.
+        assert_eq!(
+            service_action(&InstallKind::Development, None, gone),
+            ServiceAction::Leave
+        );
+        assert_eq!(
+            service_action(&InstallKind::SystemPackage, None, gone),
+            ServiceAction::Leave
         );
     }
 }
