@@ -21,8 +21,8 @@ bundled-umu = ["snowlauncher-wine/bundled-umu"]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 directories = "6.0.0"
-snowlauncher-core = { version = "0.3.4", path = "../snowlauncher-core" }
-snowlauncher-wine = { version = "0.3.4", path = "../snowlauncher-wine", default-features = false }
+snowlauncher-core = { version = "0.3.5", path = "../snowlauncher-core" }
+snowlauncher-wine = { version = "0.3.5", path = "../snowlauncher-wine", default-features = false }
 
 [lints]
 workspace = true
