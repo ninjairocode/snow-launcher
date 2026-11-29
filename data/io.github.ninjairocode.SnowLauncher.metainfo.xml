@@ -46,6 +46,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.4" date="2026-11-29">
+      <description>
+        <p>Battle.net comes back connected after a suspend.</p>
+        <ul>
+          <li>After every suspend, once the network is back, Snow closes and reopens Battle.net; never while a game runs, and it can be turned off in Preferences</li>
+          <li>A Restart Battle.net item in the tray, and the tray says why Quit or Restart is off while a game runs</li>
+          <li>The chosen Battle.net size shows in full in Preferences</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.3" date="2026-11-28">
       <description>
         <p>Battle.net keeps its size after a restart.</p>
