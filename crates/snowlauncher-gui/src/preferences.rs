@@ -356,6 +356,38 @@ fn open_battlenet_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
     row
 }
 
+/// "Restart Battle.net after sleep" (`[sleep]
+/// restart_battlenet_after_resume`, on by default). `snowd` reads it at
+/// each resume, so it applies right away.
+fn restart_after_sleep_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
+    let on = default_config_path()
+        .and_then(|path| read_config(&path).ok().flatten())
+        .is_none_or(|loaded| loaded.config.sleep.restart_battlenet_after_resume);
+    let row = adw::SwitchRow::builder()
+        .title("Restart Battle.net after sleep")
+        .subtitle(
+            "After a suspend Battle.net often loses its connection: Snow closes and reopens \
+             it once the network is back. Never while a game runs.",
+        )
+        .active(on)
+        .build();
+    let reverting = Rc::new(Cell::new(false));
+    let toasts = dialog.downgrade();
+    row.connect_active_notify(move |row| {
+        if reverting.get() {
+            return;
+        }
+        let Err(problem) = save("sleep", "restart_battlenet_after_resume", row.is_active()) else {
+            return;
+        };
+        reverting.set(true);
+        row.set_active(!row.is_active());
+        reverting.set(false);
+        toast(&toasts, format!("Could not save: {problem}"));
+    });
+    row
+}
+
 /// The sizes offered besides Automatic (Windows-style steps).
 const SIZES: [u32; 5] = [100, 125, 150, 200, 250];
 
@@ -392,7 +424,8 @@ fn size_row(dialog: &adw::PreferencesDialog) -> adw::ComboRow {
         .unwrap_or(0);
     let row = adw::ComboRow::builder()
         .title("Battle.net size")
-        .subtitle("Automatic follows your screen's scale. Applies the next time Battle.net opens.")
+        // Short: a long subtitle squeezes the chosen size into "…".
+        .subtitle("Applies the next time Battle.net opens.")
         .model(&gtk::StringList::new(&labels))
         .selected(u32::try_from(current).unwrap_or(0))
         .build();
@@ -502,6 +535,7 @@ pub fn dialog() -> adw::PreferencesDialog {
             .build();
         house.add(&proton);
         house.add(&size_row(&dialog));
+        house.add(&restart_after_sleep_row(&dialog));
         house.add(&icon_row(&dialog));
         page.add(&house);
     }

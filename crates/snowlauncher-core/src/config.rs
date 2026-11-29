@@ -15,6 +15,7 @@
 //!
 //! [sleep]
 //! allow_suspend_while_playing = false
+//! restart_battlenet_after_resume = true   # close and reopen it after a suspend
 //!
 //! [display]
 //! ui_scale = "auto"   # or a percentage: 100, 125, 150...
@@ -80,7 +81,7 @@ impl Default for Config {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct SleepConfig {
     /// Let the computer suspend automatically even while a game is running.
@@ -88,6 +89,19 @@ pub struct SleepConfig {
     /// Off by default: a game left running through a suspend loses its
     /// connection to the server and can take ~15 minutes to notice.
     pub allow_suspend_while_playing: bool,
+    /// Close and reopen Battle.net after every suspend (never under a
+    /// game): after a suspend it often keeps a dead connection. On by
+    /// default.
+    pub restart_battlenet_after_resume: bool,
+}
+
+impl Default for SleepConfig {
+    fn default() -> Self {
+        Self {
+            allow_suspend_while_playing: false,
+            restart_battlenet_after_resume: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]

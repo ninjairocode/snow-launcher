@@ -33,7 +33,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use clap::Parser;
 use snowlauncher_core::config::Config;
-use snowlauncher_core::sleep::{SleepEvent, SleepMonitor};
+use snowlauncher_core::sleep::{RestartLimit, SleepEvent, SleepMonitor};
 use snowlauncher_wine::config_file::{choose_prefix, default_config_path, read_config};
 use snowlauncher_wine::instance::{self, default_lock_path};
 use snowlauncher_wine::prefix::WinePrefix;
@@ -49,10 +49,11 @@ use crate::logind::LogindSleepMonitor;
 use crate::networkmanager::NmNetworkMonitor;
 use crate::notifications::DesktopNotifier;
 use crate::portal::PortalSuspendInhibitor;
-use crate::resume::ResumeWatcher;
+use crate::resume::{ResumeWatcher, WineResumeHouse};
 
-/// How long to wait for the network after resume before giving up.
-const NETWORK_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long to wait for the network after a resume before giving up (and
+/// leaving Battle.net as it is).
+const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// How often to check whether a game started or stopped.
 const GAME_POLL_INTERVAL: Duration = Duration::from_secs(5);
@@ -119,6 +120,11 @@ async fn main() -> Result<()> {
             .await
             .context("failed to create the NetworkManager client")?,
         network_timeout: NETWORK_TIMEOUT,
+        house: WineResumeHouse {
+            config_path: config_path.clone(),
+        },
+        notifier: DesktopNotifier::new(session_bus.clone()),
+        limit: RestartLimit::default(),
     };
 
     let game_table = ProcfsProcessTable::new();

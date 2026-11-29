@@ -42,6 +42,9 @@ ways. Snow Launcher is a companion focused on that one setup:
 - **No automatic suspend while you play**, and a **warning when a game's
   connection dies** after an outage, instead of the game silently staying
   offline for about 15 minutes.
+- **Battle.net comes back connected after a suspend:** once the network is
+  back, Snow closes and reopens it (never under a running game; it can be
+  turned off in Preferences).
 - **Optional MangoHud and GameMode**, using the ones you installed.
 - **Safe by design:** dry runs, backups before changes, a way back for
   everything, and it never closes a running game.

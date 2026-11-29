@@ -45,6 +45,9 @@ conhecidos. O Snow Launcher é um companheiro focado nesse cenário:
 - **Sem suspensão automática enquanto você joga**, e **um aviso quando a
   conexão do jogo morre** depois de uma queda, em vez de o jogo ficar
   desconectado em silêncio por uns 15 minutos.
+- **O Battle.net volta conectado depois de uma suspensão:** com a rede de
+  volta, o Snow o fecha e reabre (nunca com um jogo aberto; dá para desligar
+  nas Preferências).
 - **MangoHud e GameMode opcionais**, usando os que você instalou.
 - **Seguro por desenho:** simulação antes (dry-run), backup antes de mudar,
   caminho de volta para tudo, e nunca fecha um jogo aberto.
