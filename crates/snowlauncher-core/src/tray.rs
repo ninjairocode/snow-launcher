@@ -19,6 +19,9 @@ pub enum TrayAction {
     },
     /// Close Battle.net the clean way; never while a game runs.
     QuitBattlenet,
+    /// Close Battle.net and open it again (as after a suspend); never
+    /// while a game runs.
+    RestartBattlenet,
     /// Stop Snow itself (`snowd` and the window). Battle.net and the games
     /// stay open.
     QuitSnow,
@@ -63,6 +66,7 @@ const QUIT_SEPARATOR_ID: i32 = 7;
 const QUIT_ID: i32 = 8;
 const QUIT_SNOW_SEPARATOR_ID: i32 = 9;
 const QUIT_SNOW_ID: i32 = 10;
+const RESTART_ID: i32 = 11;
 /// Games are numbered from here, in the order given.
 const FIRST_GAME_ID: i32 = 100;
 
@@ -99,8 +103,8 @@ pub struct MenuState<'a> {
     pub battlenet_running: bool,
 }
 
-/// The whole menu. "Quit Battle.net" only shows while Battle.net runs,
-/// and is off while a game runs.
+/// The whole menu. "Restart Battle.net" and "Quit Battle.net" only show
+/// while Battle.net runs, and are off, saying why, while a game runs.
 pub fn tray_menu(state: MenuState<'_>, games: &[TrayGame]) -> Vec<MenuItem> {
     let MenuState {
         status,
@@ -177,6 +181,14 @@ pub fn tray_menu(state: MenuState<'_>, games: &[TrayGame]) -> Vec<MenuItem> {
         ),
     ];
     if battlenet_running {
+        // An item that is off says why: Snow never closes Battle.net under
+        // a game.
+        let why = if game_running {
+            " (close the game first)"
+        } else {
+            ""
+        };
+        let can_close = house_ready && !game_running;
         menu.extend([
             MenuItem {
                 id: QUIT_SEPARATOR_ID,
@@ -186,9 +198,15 @@ pub fn tray_menu(state: MenuState<'_>, games: &[TrayGame]) -> Vec<MenuItem> {
                 icon_png: None,
             },
             item(
+                RESTART_ID,
+                &format!("Restart Battle.net{why}"),
+                can_close,
+                Some(TrayAction::RestartBattlenet),
+            ),
+            item(
                 QUIT_ID,
-                "Quit Battle.net",
-                house_ready && !game_running,
+                &format!("Quit Battle.net{why}"),
+                can_close,
                 Some(TrayAction::QuitBattlenet),
             ),
         ]);
@@ -245,6 +263,7 @@ mod tests {
     fn quit_only_shows_while_battlenet_runs() {
         let menu = tray_menu(state("No game running", true, false, false), &[]);
         assert!(find(&menu, QUIT_ID).is_none());
+        assert!(find(&menu, RESTART_ID).is_none());
         assert!(find(&menu, QUIT_SEPARATOR_ID).is_none());
         let menu = tray_menu(state("No game running", true, false, true), &[]);
         assert_eq!(action_for(&menu, QUIT_ID), Some(&TrayAction::QuitBattlenet));
@@ -291,10 +310,15 @@ mod tests {
                 "Open Battle.net",
                 "Play",
                 "",
+                "Restart Battle.net",
                 "Quit Battle.net",
                 "",
                 "Quit Snow Launcher"
             ]
+        );
+        assert_eq!(
+            action_for(&menu, RESTART_ID),
+            Some(&TrayAction::RestartBattlenet)
         );
         assert_eq!(action_for(&menu, QUIT_ID), Some(&TrayAction::QuitBattlenet));
         assert_eq!(action_for(&menu, QUIT_SNOW_ID), Some(&TrayAction::QuitSnow));
@@ -331,6 +355,14 @@ mod tests {
     fn battlenet_cannot_be_quit_while_a_game_runs() {
         let menu = tray_menu(state("World of Warcraft running", true, true, true), &[]);
         assert_eq!(action_for(&menu, QUIT_ID), None);
+        assert_eq!(action_for(&menu, RESTART_ID), None);
+        // Off, and saying why.
+        let label = |id| find(&menu, id).unwrap().label.clone();
+        assert_eq!(label(QUIT_ID), "Quit Battle.net (close the game first)");
+        assert_eq!(
+            label(RESTART_ID),
+            "Restart Battle.net (close the game first)"
+        );
         assert!(action_for(&menu, OPEN_BATTLENET_ID).is_some());
         let without_house = tray_menu(state("No game running", false, false, true), &[]);
         assert_eq!(action_for(&without_house, QUIT_ID), None);

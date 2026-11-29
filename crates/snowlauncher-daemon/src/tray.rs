@@ -543,6 +543,7 @@ async fn run_actions(bus: &zbus::Connection, mut requests: mpsc::UnboundedReceiv
             TrayAction::OpenBattlenet => battlenet(Vec::new()).await,
             TrayAction::Play { code, .. } => play(code.clone()).await,
             TrayAction::QuitBattlenet => quit().await,
+            TrayAction::RestartBattlenet => restart().await,
         };
         if let Err(problem) = result {
             warn!(?action, %problem, "tray action failed");
@@ -609,6 +610,16 @@ async fn play(code: String) -> Result<(), String> {
     .map_err(|error| error.to_string())?
     .map(|_| ())
     .map_err(|problem| format!("Could not open the game: {problem}"))
+}
+
+/// Closes and reopens Battle.net, as after a suspend; a game blocks it.
+async fn restart() -> Result<(), String> {
+    tokio::task::spawn_blocking(crate::resume::restart_house)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|problem| format!("Could not restart Battle.net: {problem}"))?;
+    info!("Battle.net restarted from the tray");
+    Ok(())
 }
 
 /// Closes Battle.net (E10), re-checking for games right before.

@@ -201,6 +201,7 @@ mod tests {
     async fn config_can_allow_suspend_while_playing() {
         let config = SleepConfig {
             allow_suspend_while_playing: true,
+            ..SleepConfig::default()
         };
         let mut guard = GameGuard::new(FakeInhibitor::default(), config);
         guard.update(vec![WOW]).await;

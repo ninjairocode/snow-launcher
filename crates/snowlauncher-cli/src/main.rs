@@ -174,6 +174,13 @@ enum HouseAction {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Close Battle.net and open it again, for a clean start (what Snow
+    /// does by itself after a suspend). Refuses while a game runs there.
+    Restart {
+        /// Only show what would be done.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Close Battle.net in the house the clean way. Refuses while a game
     /// runs there.
     Quit {
@@ -317,6 +324,9 @@ fn main() -> Result<()> {
                     action: InstallerAction::Download,
                 },
         } => installer::open_download_page(&mut io::stdout().lock()),
+        Command::House {
+            action: HouseAction::Restart { dry_run },
+        } => house::restart(dry_run, &mut io::stdout().lock()),
         Command::House {
             action: HouseAction::Quit { dry_run, force },
         } => house::quit(dry_run, force, &mut io::stdout().lock()),

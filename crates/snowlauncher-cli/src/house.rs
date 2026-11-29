@@ -598,6 +598,61 @@ pub fn battlenet_icon(action: IconAction, dry_run: bool, out: &mut impl io::Writ
 
 /// `snowctl house quit`: closes Battle.net the clean way (E10), never
 /// while a game runs in the house.
+/// `snowctl house restart`: closes the house step by step (a normal
+/// request first; SIGTERM and SIGKILL only if it does not empty) and opens
+/// Battle.net again. Never while a game runs.
+pub fn restart(dry_run: bool, out: &mut impl io::Write) -> Result<()> {
+    use snowlauncher_core::process::QuitDecision;
+    let (house, runner) = house_runner()?;
+    if dry_run {
+        writeln!(
+            out,
+            "Restart Battle.net in the house (dry run: nothing is changed)"
+        )?;
+        match executor::quit_check(&house.prefix)? {
+            QuitDecision::ProgramsRunning(names) => writeln!(
+                out,
+                "  would refuse: {} runs in the house",
+                names.join(", ")
+            )?,
+            QuitDecision::NotRunning | QuitDecision::Quit => {
+                writeln!(
+                    out,
+                    "  close the house: a normal request, then SIGTERM and SIGKILL only if it does not empty"
+                )?;
+                writeln!(out, "  open Battle.net again")?;
+            }
+        }
+        return Ok(());
+    }
+    writeln!(out, "Restarting Battle.net in the house…")?;
+    match executor::restart_battlenet(&runner)? {
+        executor::RestartOutcome::Restarted { closed_by, .. } => {
+            use snowlauncher_core::shutdown::ForceStep;
+            let how = match closed_by {
+                None => "was not running; opened",
+                Some(ForceStep::Request) => "closed normally and opened again",
+                Some(ForceStep::Terminate) => {
+                    "did not close on request, ended with SIGTERM; opened again"
+                }
+                Some(ForceStep::Kill) => {
+                    "did not close on request or SIGTERM, ended with SIGKILL; opened again"
+                }
+            };
+            writeln!(out, "Battle.net {how}.")?;
+        }
+        executor::RestartOutcome::ProgramsRunning(names) => anyhow::bail!(
+            "not restarting Battle.net while {} runs in the house; close it first",
+            names.join(", ")
+        ),
+        executor::RestartOutcome::StillRunning(names) => anyhow::bail!(
+            "the house did not empty (still running: {}); Battle.net was not reopened",
+            names.join(", ")
+        ),
+    }
+    Ok(())
+}
+
 pub fn quit(dry_run: bool, force: bool, out: &mut impl io::Write) -> Result<()> {
     if force {
         return force_quit(dry_run, out);

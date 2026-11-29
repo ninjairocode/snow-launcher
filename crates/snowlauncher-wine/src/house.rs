@@ -675,6 +675,41 @@ pub fn force_quit_house(
     snowlauncher_core::shutdown::force_quit(&mut WineHouse { runner })
 }
 
+/// What [`restart_battlenet`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RestartOutcome {
+    /// Closed (the whole house emptied after `closed_by`; `None`: nothing
+    /// was running) and opened again.
+    Restarted {
+        closed_by: Option<snowlauncher_core::shutdown::ForceStep>,
+        opened: BattlenetRun,
+    },
+    /// Not done: these programs (games, or maybe games) run in the house.
+    ProgramsRunning(Vec<String>),
+    /// Even SIGKILL left these running: Battle.net was not reopened.
+    StillRunning(Vec<String>),
+}
+
+/// Closes Battle.net and opens it again, for a clean start (after a
+/// suspend it often keeps a dead connection). Closing is the gradual one
+/// of [`force_quit_house`]: a normal request, then, only if the house does
+/// not empty, SIGTERM and SIGKILL; it stops before any step if a game (or
+/// a program that could be one) runs. Waiting for the whole house to
+/// empty, the Agent included, means the new Battle.net starts fresh.
+pub fn restart_battlenet(runner: &UmuRunner) -> Result<RestartOutcome, HouseError> {
+    use snowlauncher_core::shutdown::ForceOutcome;
+    let closed_by = match force_quit_house(runner)? {
+        ForceOutcome::ProgramsRunning(names) => return Ok(RestartOutcome::ProgramsRunning(names)),
+        ForceOutcome::StillRunning(names) => return Ok(RestartOutcome::StillRunning(names)),
+        ForceOutcome::AlreadyEmpty => None,
+        ForceOutcome::Emptied(step) => Some(step),
+    };
+    Ok(RestartOutcome::Restarted {
+        closed_by,
+        opened: run_battlenet(runner, &[])?,
+    })
+}
+
 /// How often a running installation is looked at.
 pub const INSTALL_WATCH_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
