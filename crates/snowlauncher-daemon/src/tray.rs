@@ -196,9 +196,11 @@ fn properties(item: &MenuItem) -> HashMap<String, OwnedValue> {
         }
         MenuKind::Action(_) => pairs.push(("label", Value::from(item.label.as_str()))),
     }
-    if !item.enabled {
-        pairs.push(("enabled", Value::from(false)));
-    }
+    // Always sent, `true` included, though it is dbusmenu's default: on a
+    // new layout GNOME's AppIndicator only updates the properties it gets,
+    // so an item that was off and is on again (a game closed) stayed grey
+    // when `enabled` was simply left out.
+    pairs.push(("enabled", Value::from(item.enabled)));
     if let Some(png) = &item.icon_png {
         pairs.push(("icon-data", Value::from(png.as_slice())));
     }
@@ -700,6 +702,18 @@ mod tests {
                 .get("enabled")
                 .and_then(|v| bool::try_from(v.clone()).ok()),
             Some(false)
+        );
+        // An item that is on says so, or a host keeps an old "off".
+        let open = menu
+            .items
+            .iter()
+            .find(|item| item.label == "Open Battle.net")
+            .unwrap();
+        assert_eq!(
+            properties(open)
+                .get("enabled")
+                .and_then(|v| bool::try_from(v.clone()).ok()),
+            Some(true)
         );
         let separator = properties(&menu.items[1]);
         assert_eq!(
