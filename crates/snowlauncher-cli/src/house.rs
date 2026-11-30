@@ -282,6 +282,10 @@ fn run_and_report(
     let action = open_action(installed, running)?;
     let how = match action {
         OpenAction::Start => "start Battle.net",
+        // Same check as `run_battlenet`, which closes such a house first.
+        OpenAction::PassToRunning if executor::house_lost_server(&runner.prefix)? => {
+            "Battle.net is stuck (its wineserver is gone): close the house, then start it again"
+        }
         OpenAction::PassToRunning => "Battle.net is already open: pass it the request",
     };
     let mode = if dry_run {
@@ -628,16 +632,9 @@ pub fn restart(dry_run: bool, out: &mut impl io::Write) -> Result<()> {
     writeln!(out, "Restarting Battle.net in the house…")?;
     match executor::restart_battlenet(&runner)? {
         executor::RestartOutcome::Restarted { closed_by, .. } => {
-            use snowlauncher_core::shutdown::ForceStep;
             let how = match closed_by {
-                None => "was not running; opened",
-                Some(ForceStep::Request) => "closed normally and opened again",
-                Some(ForceStep::Terminate) => {
-                    "did not close on request, ended with SIGTERM; opened again"
-                }
-                Some(ForceStep::Kill) => {
-                    "did not close on request or SIGTERM, ended with SIGKILL; opened again"
-                }
+                None => "was not running; opened".to_owned(),
+                Some(step) => format!("{} and opened again", step.emptied_by()),
             };
             writeln!(out, "Battle.net {how}.")?;
         }
@@ -701,7 +698,7 @@ pub fn quit(dry_run: bool, force: bool, out: &mut impl io::Write) -> Result<()> 
 /// `snowctl house quit --force`: empties a stuck house step by step (O15),
 /// never while a game runs there.
 fn force_quit(dry_run: bool, out: &mut impl io::Write) -> Result<()> {
-    use snowlauncher_core::shutdown::{FORCE_STEPS, ForceOutcome, ForceStep};
+    use snowlauncher_core::shutdown::{FORCE_STEPS, ForceOutcome};
     let (house, runner) = house_runner()?;
     let mode = if dry_run {
         " (dry run: nothing is changed)"
@@ -717,12 +714,17 @@ fn force_quit(dry_run: bool, out: &mut impl io::Write) -> Result<()> {
         }
         writeln!(out, "  running: {}", running.join(", "))?;
         for (step, wait) in FORCE_STEPS {
-            let what = match step {
-                ForceStep::Request => "ask Battle.net to close (taskkill without /f)",
-                ForceStep::Terminate => "SIGTERM through wineserver -k15",
-                ForceStep::Kill => "SIGKILL through wineserver -k",
+            let skipped = if step.needs_server() {
+                " (skipped if the house lost its wineserver)"
+            } else {
+                ""
             };
-            writeln!(out, "  {what}, then wait up to {} s", wait.as_secs())?;
+            writeln!(
+                out,
+                "  {}, then wait up to {} s{skipped}",
+                step.describe(),
+                wait.as_secs()
+            )?;
         }
         writeln!(out, "  (stops before any step if a game runs in the house)")?;
         return Ok(());
@@ -730,19 +732,17 @@ fn force_quit(dry_run: bool, out: &mut impl io::Write) -> Result<()> {
     match executor::force_quit_house(&runner)? {
         ForceOutcome::AlreadyEmpty => writeln!(out, "Nothing runs in the house.")?,
         ForceOutcome::Emptied(step) => {
-            let how = match step {
-                ForceStep::Request => "after the normal close request",
-                ForceStep::Terminate => "after SIGTERM",
-                ForceStep::Kill => "after SIGKILL",
-            };
-            writeln!(out, "The house is empty ({how}).")?;
+            writeln!(out, "The house is empty ({}).", step.emptied_by())?;
         }
         ForceOutcome::ProgramsRunning(names) => anyhow::bail!(
             "stopped: {} runs in the house; close it first",
             names.join(", ")
         ),
         ForceOutcome::StillRunning(names) => {
-            anyhow::bail!("still running after SIGKILL: {}", names.join(", "))
+            anyhow::bail!(
+                "still running after SIGKILL to each process: {}",
+                names.join(", ")
+            )
         }
     }
     Ok(())

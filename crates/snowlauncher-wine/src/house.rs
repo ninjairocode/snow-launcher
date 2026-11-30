@@ -211,10 +211,34 @@ fn open_battlenet(
         step: "open Battle.net".to_owned(),
         problem: error.to_string(),
     };
-    if battlenet_pid(&runner.prefix)?.is_some() {
+    if battlenet_pid(&runner.prefix)?.is_some() && !house_lost_server(&runner.prefix)? {
         runner.run_alongside(&command).map_err(io_problem)?;
         Ok(BattlenetRun::PassedToRunning)
     } else {
+        // A Battle.net without its wineserver (seen after a suspend) cannot
+        // be reached: passing the request on would only start a second,
+        // empty Wine in the house. Close the orphans, then start fresh.
+        if battlenet_pid(&runner.prefix)?.is_some() {
+            use snowlauncher_core::shutdown::ForceOutcome;
+            match force_quit_house(runner)? {
+                ForceOutcome::ProgramsRunning(names) => {
+                    return Err(HouseError::Step {
+                        step: "open Battle.net".to_owned(),
+                        problem: format!(
+                            "the house is stuck, and {} runs in it: close it first",
+                            names.join(", ")
+                        ),
+                    });
+                }
+                ForceOutcome::StillRunning(names) => {
+                    return Err(HouseError::Step {
+                        step: "open Battle.net".to_owned(),
+                        problem: format!("the stuck house did not empty: {}", names.join(", ")),
+                    });
+                }
+                ForceOutcome::AlreadyEmpty | ForceOutcome::Emptied(_) => {}
+            }
+        }
         // Opening from closed: the moment to follow a new screen scale or
         // "Battle.net size". A failure is reported, not a reason to stay
         // closed.
@@ -625,11 +649,18 @@ impl snowlauncher_core::shutdown::HouseControl for WineHouse<'_> {
         house_in_use(&self.runner.prefix)
     }
 
+    fn server_running(&mut self) -> Result<bool, HouseError> {
+        Ok(!house_lost_server(&self.runner.prefix)?)
+    }
+
     fn apply(&mut self, step: snowlauncher_core::shutdown::ForceStep) -> Result<(), HouseError> {
         let failed = |problem: String| HouseError::Step {
             step: format!("close the house ({step:?})"),
             problem,
         };
+        if let Some(signal) = step.process_signal() {
+            return signal_house(&self.runner.prefix, signal).map_err(failed);
+        }
         match step.wineserver_signal() {
             // The exit status is not trusted either way: what counts is
             // whether the house empties afterwards.
@@ -665,10 +696,48 @@ impl snowlauncher_core::shutdown::HouseControl for WineHouse<'_> {
     }
 }
 
+/// Programs run in the house but its `wineserver` does not: they are
+/// orphans nothing can reach (seen after a suspend).
+pub fn house_lost_server(prefix: &Path) -> Result<bool, HouseError> {
+    let running = house_in_use(prefix)?;
+    Ok(!running.is_empty() && !running.iter().any(|name| name == "wineserver"))
+}
+
+/// Sends `signal` (`TERM`, `KILL`) to every process of the house, found by
+/// its `WINEPREFIX` (never by name), with `kill`. Snow's own process is
+/// never among them. Whether they are gone is checked afterwards.
+fn signal_house(prefix: &Path, signal: &str) -> Result<(), String> {
+    use snowlauncher_core::process::{ProcessTable, processes_in_prefix};
+    let processes = crate::procfs::ProcfsProcessTable::new()
+        .processes()
+        .map_err(|error| error.to_string())?;
+    let own = std::process::id();
+    let pids: Vec<String> = processes_in_prefix(&processes, prefix)
+        .map(|process| process.pid.0)
+        .filter(|&pid| pid != own)
+        .map(|pid| pid.to_string())
+        .collect();
+    if pids.is_empty() {
+        return Ok(());
+    }
+    // Some may have exited in between: `kill` then fails for them, which
+    // is fine.
+    std::process::Command::new("kill")
+        .arg(format!("-{signal}"))
+        .arg("--")
+        .args(&pids)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|error| format!("kill: {error}"))?;
+    Ok(())
+}
+
 /// Empties the house when Battle.net does not close by itself (O15): a
 /// normal close request, then SIGTERM, then SIGKILL through the house's
-/// own `wineserver`. Stops before any step if a game, or a program that
-/// could be one, runs in the house.
+/// own `wineserver`, and last SIGTERM and SIGKILL to each process (for a
+/// house that lost its `wineserver`). Stops before any step if a game, or
+/// a program that could be one, runs in the house.
 pub fn force_quit_house(
     runner: &UmuRunner,
 ) -> Result<snowlauncher_core::shutdown::ForceOutcome, HouseError> {
