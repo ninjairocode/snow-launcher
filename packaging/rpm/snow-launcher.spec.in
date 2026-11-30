@@ -1,0 +1,132 @@
+# Snow Launcher's RPM. A template: packaging/rpm/make-srpm.sh fills in the
+# @...@ values (version, licenses, bundled crates) from the git checkout and
+# Cargo.lock, so they never go stale. Built with the system's Rust and the
+# crates vendored in Source1 (no network while building).
+
+Name:           snow-launcher
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Keeps the official Battle.net app well configured on Linux
+
+# Snow Launcher is GPL-3.0-or-later; umu-launcher's umu-run, built in, is
+# GPL-3.0-only; the rest are the Rust crates linked in (Cargo.lock).
+License:        @LICENSE@
+URL:            https://github.com/ninjairocode/snow-launcher
+# The tag's archive; make-srpm.sh makes the same from the git checkout.
+Source0:        %{url}/archive/v%{version}/snow-launcher-%{version}.tar.gz
+# The crates from Cargo.lock (cargo vendor), made by make-srpm.sh.
+Source1:        snow-launcher-%{version}-vendor.tar.xz
+
+# Battle.net, Proton and umu are x86_64 only.
+ExclusiveArch:  x86_64
+
+BuildRequires:  cargo >= 1.85
+BuildRequires:  rust >= 1.85
+BuildRequires:  gcc
+BuildRequires:  pkgconfig(gtk4) >= 4.14
+BuildRequires:  pkgconfig(libadwaita-1) >= 1.5
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+BuildRequires:  systemd-rpm-macros
+
+# umu-run (built in) is a Python zipapp.
+Requires:       python3
+# The minimum base (project.md): the library dependencies alone do not say
+# which version.
+Requires:       gtk4 >= 4.14
+Requires:       libadwaita >= 1.5
+Requires:       hicolor-icon-theme
+# Turned on from Preferences when installed; Snow never installs them.
+Suggests:       gamemode
+Suggests:       mangohud
+
+# umu-launcher is not packaged in Fedora: Snow carries its umu-run
+# (third_party/umu-launcher), like the AppImage does.
+Provides:       bundled(umu-launcher) = @UMU_VERSION@
+@BUNDLED@
+
+%description
+A companion for running the official Battle.net app under Wine or Proton. It
+sets up a dedicated environment for it on its first run, installs Battle.net
+with a verified installer, and imports games from other launchers. It keeps
+your games and Battle.net one click away in a window and in the tray, blocks
+automatic suspend while a game runs, warns when a game's connection dies, and
+brings Battle.net back connected after a suspend.
+
+Snow Launcher never talks to Blizzard's servers, never touches your
+credentials and never changes games. It is an independent project, not
+affiliated with Blizzard Entertainment. It needs a Proton build, such as
+GE-Proton (for example from ProtonPlus).
+
+%prep
+%autosetup -n snow-launcher-%{version} -a1
+# Build offline, from the vendored crates.
+mkdir -p .cargo
+cat > .cargo/config.toml << 'EOF'
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+EOF
+# Asks rustup for "stable": the system's Rust builds it here.
+rm -f rust-toolchain.toml
+cp -p third_party/umu-launcher/README.md umu-launcher-NOTICE.md
+
+%build
+export RUSTFLAGS="%{build_rustflags}"
+cargo build --release --frozen \
+    -p snowlauncher-gui -p snowlauncher-daemon -p snowlauncher-cli
+
+%install
+install -Dpm 0755 target/release/snow-launcher %{buildroot}%{_bindir}/snow-launcher
+install -Dpm 0755 target/release/snowd %{buildroot}%{_bindir}/snowd
+install -Dpm 0755 target/release/snowctl %{buildroot}%{_bindir}/snowctl
+install -Dpm 0644 data/io.github.ninjairocode.SnowLauncher.desktop \
+    %{buildroot}%{_datadir}/applications/io.github.ninjairocode.SnowLauncher.desktop
+install -Dpm 0644 data/icons/io.github.ninjairocode.SnowLauncher.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.ninjairocode.SnowLauncher.svg
+install -Dpm 0644 data/io.github.ninjairocode.SnowLauncher.metainfo.xml \
+    %{buildroot}%{_metainfodir}/io.github.ninjairocode.SnowLauncher.metainfo.xml
+# The user service, off by default: the window turns it on the first time
+# it opens, once per user (project.md, section 10).
+install -dm 0755 %{buildroot}%{_userunitdir}
+# The template's two header comments are about snowctl: dropped first, then
+# @SNOWD@ filled in.
+sed -e '/^# Installed by `snowctl service install`/d' \
+    -e '/^# @SNOWD@ is replaced/d' \
+    -e 's|@SNOWD@|%{_bindir}/snowd|' \
+    data/systemd/snowd.service.in > %{buildroot}%{_userunitdir}/snowd.service
+
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.ninjairocode.SnowLauncher.desktop
+appstreamcli validate --no-net %{buildroot}%{_metainfodir}/io.github.ninjairocode.SnowLauncher.metainfo.xml
+grep -q '^ExecStart=%{_bindir}/snowd$' %{buildroot}%{_userunitdir}/snowd.service
+! grep -q -e '@SNOWD@' -e 'snowctl' %{buildroot}%{_userunitdir}/snowd.service
+export RUSTFLAGS="%{build_rustflags}"
+# Tests that need a desktop session or the network are #[ignore]d.
+cargo test --release --frozen --workspace
+
+%post
+%systemd_user_post snowd.service
+
+%preun
+%systemd_user_preun snowd.service
+
+%postun
+%systemd_user_postun_with_restart snowd.service
+
+%files
+%license LICENSE umu-launcher-NOTICE.md
+%doc README.md README.pt-BR.md CHANGELOG.md
+%{_bindir}/snow-launcher
+%{_bindir}/snowd
+%{_bindir}/snowctl
+%{_datadir}/applications/io.github.ninjairocode.SnowLauncher.desktop
+%{_datadir}/icons/hicolor/scalable/apps/io.github.ninjairocode.SnowLauncher.svg
+%{_metainfodir}/io.github.ninjairocode.SnowLauncher.metainfo.xml
+%{_userunitdir}/snowd.service
+
+%changelog
+* @DATE@ @PACKAGER@ - @VERSION@-1
+- Release @VERSION@; see CHANGELOG.md

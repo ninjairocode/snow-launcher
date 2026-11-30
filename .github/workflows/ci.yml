@@ -75,6 +75,20 @@ jobs:
       # Keep in sync with `rust-version` in Cargo.toml.
       - run: cargo +1.85.0 check --workspace --all-targets --locked
 
+  # The build without umu-launcher built in, for a distribution that packages
+  # it (the bundled-umu feature off): checked so it does not break unnoticed.
+  no-bundled-umu:
+    name: Without the built-in umu
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
+
   deny:
     name: Dependencies (cargo-deny)
     runs-on: ubuntu-24.04
