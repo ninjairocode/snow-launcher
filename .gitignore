@@ -1,2 +1,5 @@
 /target
 /.idea
+
+# Python caches (packaging/rpm/rpm_metadata.py)
+__pycache__/
