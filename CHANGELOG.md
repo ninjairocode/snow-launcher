@@ -7,6 +7,9 @@ releases are on [GitHub](https://github.com/ninjairocode/snow-launcher/releases)
 
 ## Unreleased
 
+- Restarting or updating Snow's background service no longer closes
+  Battle.net, or a game it opened: Battle.net, its installer and the window
+  now run in a systemd scope of their own, not inside the service.
 - The first run of a system package (RPM) turns on the background service
   the package ships, once; turning it off later in Preferences sticks.
   `snowctl service install` and `uninstall` turn a package's service on and

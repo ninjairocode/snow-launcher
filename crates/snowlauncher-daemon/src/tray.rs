@@ -564,7 +564,8 @@ async fn run_actions(bus: &zbus::Connection, mut requests: mpsc::UnboundedReceiv
 /// Opens or shows the window (GTK keeps a single instance). From an
 /// AppImage, the AppImage file itself (its temporary mount goes away with
 /// `snowd`); otherwise the `snow-launcher` next to `snowd`, then the one
-/// in `PATH`.
+/// in `PATH`. In a scope of its own, so restarting `snowd` does not close
+/// the window (or a Battle.net it opened).
 async fn open_launcher() -> Result<(), String> {
     use snowlauncher_core::packaging::InstallKind;
     let program = match snowlauncher_wine::user_service::install_kind() {
@@ -575,15 +576,18 @@ async fn open_launcher() -> Result<(), String> {
             .filter(|path| path.is_file())
             .unwrap_or_else(|| PathBuf::from(LAUNCHER_BINARY)),
     };
-    let mut child = tokio::process::Command::new(&program)
-        .process_group(0)
-        .spawn()
-        .map_err(|error| {
-            format!(
-                "Could not open Snow Launcher ({}): {error}",
-                program.display()
-            )
-        })?;
+    let mut child = tokio::process::Command::from(snowlauncher_wine::scope::command_in_own_scope(
+        &program,
+        "Snow Launcher window",
+    ))
+    .process_group(0)
+    .spawn()
+    .map_err(|error| {
+        format!(
+            "Could not open Snow Launcher ({}): {error}",
+            program.display()
+        )
+    })?;
     // Reaped when it exits, so it never lingers as a zombie.
     tokio::spawn(async move { child.wait().await });
     Ok(())

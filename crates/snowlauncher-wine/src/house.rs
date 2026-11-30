@@ -46,6 +46,16 @@ pub struct UmuRunner {
 impl UmuRunner {
     /// `umu-run <args>` in the house, output appended to the log.
     fn command(&self, args: &[impl AsRef<std::ffi::OsStr>]) -> io::Result<Command> {
+        self.setup(Command::new(&self.umu_run), args)
+    }
+
+    /// The house's environment, arguments and log, on `command` (which
+    /// runs `umu-run`, directly or through a scope).
+    fn setup(
+        &self,
+        mut command: Command,
+        args: &[impl AsRef<std::ffi::OsStr>],
+    ) -> io::Result<Command> {
         if let Some(dir) = self.log.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -53,7 +63,6 @@ impl UmuRunner {
             .create(true)
             .append(true)
             .open(&self.log)?;
-        let mut command = Command::new(&self.umu_run);
         command
             .args(args)
             .env("WINEPREFIX", &self.prefix)
@@ -71,11 +80,14 @@ impl UmuRunner {
     /// returns once everything in the prefix has exited, which for an
     /// installer that opens Battle.net means "when Battle.net closes".
     ///
-    /// It gets its own process group, so closing the terminal `snowctl`
-    /// ran in does not take Battle.net down with it.
+    /// It runs in a systemd scope of its own (see `crate::scope`), so
+    /// stopping or restarting `snowd` does not take Battle.net (and the
+    /// games it opens) down with it; and in its own process group, so
+    /// closing the terminal `snowctl` ran in does not either.
     pub fn spawn(&self, args: &[impl AsRef<std::ffi::OsStr>]) -> io::Result<std::process::Child> {
         use std::os::unix::process::CommandExt;
-        self.command(args)?.process_group(0).spawn()
+        let scoped = crate::scope::command_in_own_scope(&self.umu_run, "Battle.net");
+        self.setup(scoped, args)?.process_group(0).spawn()
     }
 
     /// Runs a program alongside what is already running in the house and
