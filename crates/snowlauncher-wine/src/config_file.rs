@@ -84,6 +84,17 @@ fn edit_config(
 }
 
 /// `$XDG_CONFIG_HOME/snow-launcher/config.toml`.
+/// The settings in effect: `config.toml`, or the defaults (from
+/// `snowlauncher_core::config`) when it is missing or cannot be read. One
+/// place, so every part of Snow agrees on the defaults. A broken file is
+/// reported where it matters (`snowd`'s log, `snowctl doctor`).
+pub fn current_config() -> snowlauncher_core::config::Config {
+    default_config_path()
+        .and_then(|path| read_config(&path).ok().flatten())
+        .map(|loaded| loaded.config)
+        .unwrap_or_default()
+}
+
 pub fn default_config_path() -> Option<PathBuf> {
     BaseDirs::new().map(|dirs| dirs.config_dir().join("snow-launcher").join("config.toml"))
 }

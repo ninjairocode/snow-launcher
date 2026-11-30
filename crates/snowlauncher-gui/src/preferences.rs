@@ -16,10 +16,10 @@ use std::rc::Rc;
 use relm4::adw::prelude::*;
 use relm4::gtk::{gio, glib};
 use relm4::{adw, gtk};
-use snowlauncher_core::config::PerformanceConfig;
+use snowlauncher_core::config::Config;
 use snowlauncher_core::display::{UiScale, choose_dpi};
 use snowlauncher_wine::config_file::{
-    default_config_path, read_config, set_config_bool, set_config_ui_scale,
+    current_config, default_config_path, set_config_bool, set_config_ui_scale,
 };
 use snowlauncher_wine::house::{
     battlenet_icon_hidden, load_record, open_house, prefix_backup_dir, record_path,
@@ -55,13 +55,6 @@ fn in_path(program: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
 }
 
-fn current() -> PerformanceConfig {
-    default_config_path()
-        .and_then(|path| read_config(&path).ok().flatten())
-        .map(|loaded| loaded.config.performance)
-        .unwrap_or_default()
-}
-
 fn backup_dir() -> Option<PathBuf> {
     record_path().and_then(|path| path.parent().map(|dir| dir.join("backups")))
 }
@@ -75,20 +68,20 @@ fn save(section: &str, key: &str, value: bool) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn switch_row(
+/// A switch saved to `config.toml` (`[section] key`) as soon as it is
+/// flipped, with a backup of the file first. If saving fails, it goes back
+/// and a toast says why.
+fn saved_switch(
     dialog: &adw::PreferencesDialog,
-    key: &'static str,
+    (section, key): (&'static str, &'static str),
     title: &str,
     subtitle: &str,
     active: bool,
-    available: bool,
-    missing: &str,
 ) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
         .title(title)
-        .subtitle(if available { subtitle } else { missing })
+        .subtitle(subtitle)
         .active(active)
-        .sensitive(available || active)
         .build();
     let toasts = dialog.downgrade();
     // Set while the switch is put back after a failed save, so that
@@ -98,20 +91,31 @@ fn switch_row(
         if reverting.get() {
             return;
         }
-        let Err(problem) = save("performance", key, row.is_active()) else {
+        let Err(problem) = save(section, key, row.is_active()) else {
             return;
         };
         reverting.set(true);
         row.set_active(!row.is_active());
         reverting.set(false);
-        if let Some(dialog) = toasts.upgrade() {
-            let toast = adw::Toast::builder()
-                .title(format!("Could not save: {problem}"))
-                .use_markup(false)
-                .build();
-            dialog.add_toast(toast);
-        }
+        toast(&toasts, format!("Could not save: {problem}"));
     });
+    row
+}
+
+/// A Performance switch: off, and saying so, when its tool is not
+/// installed (still usable while on, so it can be turned off).
+fn tool_switch(
+    dialog: &adw::PreferencesDialog,
+    key: &'static str,
+    title: &str,
+    subtitle: &str,
+    active: bool,
+    available: bool,
+    missing: &str,
+) -> adw::SwitchRow {
+    let subtitle = if available { subtitle } else { missing };
+    let row = saved_switch(dialog, ("performance", key), title, subtitle, active);
+    row.set_sensitive(available || active);
     row
 }
 
@@ -294,7 +298,7 @@ fn icon_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
 
 /// "Start Snow at login": turns the `snowd` service on or off at login.
 /// Off, nothing of Snow runs until its window is opened (which starts it).
-fn startup_group(dialog: &adw::PreferencesDialog) -> adw::PreferencesGroup {
+fn startup_group(dialog: &adw::PreferencesDialog, config: &Config) -> adw::PreferencesGroup {
     use snowlauncher_wine::user_service;
     let installed = user_service::is_installed();
     let row = adw::SwitchRow::builder()
@@ -325,67 +329,14 @@ fn startup_group(dialog: &adw::PreferencesDialog) -> adw::PreferencesGroup {
     });
     let group = adw::PreferencesGroup::builder().title("Startup").build();
     group.add(&row);
-    group.add(&open_battlenet_row(dialog));
+    group.add(&saved_switch(
+        dialog,
+        ("startup", "open_battlenet"),
+        "Open Battle.net when Snow starts",
+        "Once per session: at login, or when this window starts Snow.",
+        config.startup.open_battlenet,
+    ));
     group
-}
-
-/// "Open Battle.net when Snow starts" (`[startup] open_battlenet`).
-fn open_battlenet_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
-    let on = default_config_path()
-        .and_then(|path| read_config(&path).ok().flatten())
-        .is_some_and(|loaded| loaded.config.startup.open_battlenet);
-    let row = adw::SwitchRow::builder()
-        .title("Open Battle.net when Snow starts")
-        .subtitle("Once per session: at login, or when this window starts Snow.")
-        .active(on)
-        .build();
-    let reverting = Rc::new(Cell::new(false));
-    let toasts = dialog.downgrade();
-    row.connect_active_notify(move |row| {
-        if reverting.get() {
-            return;
-        }
-        let Err(problem) = save("startup", "open_battlenet", row.is_active()) else {
-            return;
-        };
-        reverting.set(true);
-        row.set_active(!row.is_active());
-        reverting.set(false);
-        toast(&toasts, format!("Could not save: {problem}"));
-    });
-    row
-}
-
-/// "Restart Battle.net after sleep" (`[sleep]
-/// restart_battlenet_after_resume`, on by default). `snowd` reads it at
-/// each resume, so it applies right away.
-fn restart_after_sleep_row(dialog: &adw::PreferencesDialog) -> adw::SwitchRow {
-    let on = default_config_path()
-        .and_then(|path| read_config(&path).ok().flatten())
-        .is_none_or(|loaded| loaded.config.sleep.restart_battlenet_after_resume);
-    let row = adw::SwitchRow::builder()
-        .title("Restart Battle.net after sleep")
-        .subtitle(
-            "After a suspend Battle.net often loses its connection: Snow closes and reopens \
-             it once the network is back. Never while a game runs.",
-        )
-        .active(on)
-        .build();
-    let reverting = Rc::new(Cell::new(false));
-    let toasts = dialog.downgrade();
-    row.connect_active_notify(move |row| {
-        if reverting.get() {
-            return;
-        }
-        let Err(problem) = save("sleep", "restart_battlenet_after_resume", row.is_active()) else {
-            return;
-        };
-        reverting.set(true);
-        row.set_active(!row.is_active());
-        reverting.set(false);
-        toast(&toasts, format!("Could not save: {problem}"));
-    });
-    row
 }
 
 /// The sizes offered besides Automatic (Windows-style steps).
@@ -410,11 +361,7 @@ fn size_choices(now: UiScale, automatic: u32) -> Vec<(UiScale, String)> {
 }
 
 /// "Battle.net size" (`[display] ui_scale`).
-fn size_row(dialog: &adw::PreferencesDialog) -> adw::ComboRow {
-    let now = default_config_path()
-        .and_then(|path| read_config(&path).ok().flatten())
-        .map(|loaded| loaded.config.display.ui_scale)
-        .unwrap_or_default();
+fn size_row(dialog: &adw::PreferencesDialog, now: UiScale) -> adw::ComboRow {
     let automatic = choose_dpi(UiScale::Auto, snowlauncher_wine::desktop::desktop_dpi()).percent();
     let choices = size_choices(now, automatic);
     let labels: Vec<&str> = choices.iter().map(|(_, label)| label.as_str()).collect();
@@ -460,31 +407,15 @@ fn save_size(scale: UiScale) -> Result<(), String> {
 }
 
 /// "Check for updates" (`[updates] check`).
-fn updates_group(dialog: &adw::PreferencesDialog) -> adw::PreferencesGroup {
-    let on = default_config_path()
-        .and_then(|path| read_config(&path).ok().flatten())
-        .is_none_or(|loaded| loaded.config.updates.check);
-    let row = adw::SwitchRow::builder()
-        .title("Check for updates")
-        .subtitle("Once a day, asks GitHub for a newer Snow Launcher. Nothing about you is sent.")
-        .active(on)
-        .build();
-    let reverting = Rc::new(Cell::new(false));
-    let toasts = dialog.downgrade();
-    row.connect_active_notify(move |row| {
-        if reverting.get() {
-            return;
-        }
-        let Err(problem) = save("updates", "check", row.is_active()) else {
-            return;
-        };
-        reverting.set(true);
-        row.set_active(!row.is_active());
-        reverting.set(false);
-        toast(&toasts, format!("Could not save: {problem}"));
-    });
+fn updates_group(dialog: &adw::PreferencesDialog, on: bool) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("Updates").build();
-    group.add(&row);
+    group.add(&saved_switch(
+        dialog,
+        ("updates", "check"),
+        "Check for updates",
+        "Once a day, asks GitHub for a newer Snow Launcher. Nothing about you is sent.",
+        on,
+    ));
     group
 }
 
@@ -492,39 +423,40 @@ fn updates_group(dialog: &adw::PreferencesDialog) -> adw::PreferencesGroup {
 pub fn dialog() -> adw::PreferencesDialog {
     let dialog = adw::PreferencesDialog::new();
     dialog.set_title("Preferences");
-    let now = current();
+    // Read once: every row shows the file as it was when the dialog opened.
+    let config = current_config();
     let tools = installed();
 
     let group = adw::PreferencesGroup::builder()
         .title("Performance")
         .description("Tools you installed yourself. Off by default.")
         .build();
-    group.add(&switch_row(
+    group.add(&tool_switch(
         &dialog,
         "mangohud",
         "MangoHud",
         "Your own MangoHud overlay in the games. Takes effect the next time Battle.net opens.",
-        now.mangohud,
+        config.performance.mangohud,
         tools.mangohud,
         "MangoHud is not installed.",
     ));
-    group.add(&switch_row(
+    group.add(&tool_switch(
         &dialog,
         "gamemode",
         "GameMode",
         "Feral GameMode while a game runs, only for the game.",
-        now.gamemode,
+        config.performance.gamemode,
         tools.gamemode,
         "GameMode is not installed.",
     ));
 
     let page = adw::PreferencesPage::new();
-    page.add(&startup_group(&dialog));
+    page.add(&startup_group(&dialog, &config));
     page.add(&group);
 
     // Only as an AppImage: a package is updated by the system.
     if snowlauncher_wine::user_service::install_kind().offers_updates() {
-        page.add(&updates_group(&dialog));
+        page.add(&updates_group(&dialog, config.updates.check));
     }
 
     // Only with a house: there is nothing to set up without one.
@@ -534,8 +466,15 @@ pub fn dialog() -> adw::PreferencesDialog {
             .description("Switching Proton backs up the house first, and needs Battle.net closed.")
             .build();
         house.add(&proton);
-        house.add(&size_row(&dialog));
-        house.add(&restart_after_sleep_row(&dialog));
+        house.add(&size_row(&dialog, config.display.ui_scale));
+        house.add(&saved_switch(
+            &dialog,
+            ("sleep", "restart_battlenet_after_resume"),
+            "Restart Battle.net after sleep",
+            "After a suspend Battle.net often loses its connection: Snow closes and reopens \
+             it once the network is back. Never while a game runs.",
+            config.sleep.restart_battlenet_after_resume,
+        ));
         house.add(&icon_row(&dialog));
         page.add(&house);
     }

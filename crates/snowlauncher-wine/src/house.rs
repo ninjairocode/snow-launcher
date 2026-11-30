@@ -120,10 +120,7 @@ pub enum OpenHouseError {
 /// missing or broken config means the defaults (all off): opening
 /// Battle.net never fails because of it.
 fn performance_env_from_config() -> Vec<(String, String)> {
-    let performance = crate::config_file::default_config_path()
-        .and_then(|path| crate::config_file::read_config(&path).ok().flatten())
-        .map(|loaded| loaded.config.performance)
-        .unwrap_or_default();
+    let performance = crate::config_file::current_config().performance;
     snowlauncher_core::house::performance_env(&performance)
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
@@ -266,10 +263,7 @@ pub enum SizeCheck {
 /// The size Battle.net should have now: "Battle.net size" (`[display]
 /// ui_scale`), else the desktop's scale.
 pub fn wanted_size() -> snowlauncher_core::display::DpiChoice {
-    let scale = crate::config_file::default_config_path()
-        .and_then(|path| crate::config_file::read_config(&path).ok().flatten())
-        .map(|loaded| loaded.config.display.ui_scale)
-        .unwrap_or_default();
+    let scale = crate::config_file::current_config().display.ui_scale;
     snowlauncher_core::display::choose_dpi(scale, crate::desktop::desktop_dpi())
 }
 
