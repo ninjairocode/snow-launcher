@@ -29,7 +29,7 @@ pelite = "0.10"
 ring = "0.17.14"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
-snowlauncher-core = { version = "0.3.6", path = "../snowlauncher-core" }
+snowlauncher-core = { version = "0.3.7", path = "../snowlauncher-core" }
 thiserror = "2"
 tokio = { version = "1.54.1", features = ["rt"] }
 toml = "1.2.3"

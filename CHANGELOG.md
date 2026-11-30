@@ -5,7 +5,10 @@ What changed in each Snow Launcher release. The same notes, shorter, are in
 centers show. Versions follow [Semantic Versioning](https://semver.org/);
 releases are on [GitHub](https://github.com/ninjairocode/snow-launcher/releases).
 
-## Unreleased
+## 0.3.7 (2026-11-30)
+
+Battle.net stays open when Snow's background service restarts, and Snow
+comes as an RPM.
 
 - Restarting or updating Snow's background service no longer closes
   Battle.net, or a game it opened: Battle.net, its installer and the window
@@ -18,6 +21,7 @@ releases are on [GitHub](https://github.com/ninjairocode/snow-launcher/releases)
   service gets a hint that fits how Snow was installed.
 - New pictures: Snow outside a dark doghouse when something is missing or
   went wrong, and Snow in full in About.
+- An RPM package, built with `packaging/rpm/make-srpm.sh` (and on COPR).
 - Internal: `config.toml` is read in one place, Preferences switches share
   one helper, two unused dependencies are gone, and the crates are marked as
   not for crates.io.

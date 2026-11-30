@@ -25,8 +25,8 @@ bundled-umu = ["snowlauncher-wine/bundled-umu"]
 # Used through relm4::adw; listed to turn on the libadwaita 1.5 API.
 libadwaita = { version = "0.8", features = ["v1_5"] }
 relm4 = { version = "0.10", features = ["libadwaita", "gnome_46"] }
-snowlauncher-core = { version = "0.3.6", path = "../snowlauncher-core" }
-snowlauncher-wine = { version = "0.3.6", path = "../snowlauncher-wine", default-features = false }
+snowlauncher-core = { version = "0.3.7", path = "../snowlauncher-core" }
+snowlauncher-wine = { version = "0.3.7", path = "../snowlauncher-wine", default-features = false }
 tokio = { version = "1.54.1", features = ["time"] }
 
 [lints]

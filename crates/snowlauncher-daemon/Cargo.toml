@@ -25,8 +25,8 @@ bundled-umu = ["snowlauncher-wine/bundled-umu"]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3.34", default-features = false }
-snowlauncher-core = { version = "0.3.6", path = "../snowlauncher-core" }
-snowlauncher-wine = { version = "0.3.6", path = "../snowlauncher-wine", default-features = false }
+snowlauncher-core = { version = "0.3.7", path = "../snowlauncher-core" }
+snowlauncher-wine = { version = "0.3.7", path = "../snowlauncher-wine", default-features = false }
 tokio = { version = "1.54.1", features = ["rt", "macros", "signal", "time", "sync", "process"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
