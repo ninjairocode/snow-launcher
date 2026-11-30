@@ -15,6 +15,7 @@ pub mod library;
 pub mod prefix;
 pub mod procfs;
 pub mod runtime;
+pub mod scope;
 pub mod signature;
 pub mod update_check;
 pub mod update_install;
