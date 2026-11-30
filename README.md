@@ -103,7 +103,8 @@ a game through Battle.net.
 Once a day Snow asks GitHub whether a newer version is out. If there is, a
 banner offers **Update**: the new AppImage is downloaded, checked against the
 maintainer's signature, and put in place of the old one, which is kept as
-`.previous`. You can turn this off in Preferences.
+`.previous`. You can turn this off in Preferences. What changed in each
+version is in the [changelog](CHANGELOG.md).
 
 ## Install from source
 

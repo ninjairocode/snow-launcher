@@ -694,14 +694,14 @@ Assisted-by: Claude (Anthropic)
 
 | Versão | Entrega | Estado |
 |---|---|---|
-| **v0.0** | Experimentos (seção 13) na máquina do mantenedor. Sem app ainda | Parcial: E4 em parte, mais as observações O1–O4 |
-| **v0.1** | `snowd` + `snowctl` (CLI): detectar um prefixo existente (ex.: do Lutris), vigiar processos, sleep-hook, sem suspensão automática com jogo aberto + aviso de conexão perdida, `config.toml` básico, correção do erro do Agent, `snowctl status`, `snowctl doctor` | **Quase pronta** (ver 12.1) |
+| **v0.0** | Experimentos (seção 13) na máquina do mantenedor. Sem app ainda | **Pronta**: os experimentos viraram funções do Snow; o E4 foi respondido no uso real (v0.3.4 a v0.3.6) |
+| **v0.1** | `snowd` + `snowctl` (CLI): detectar um prefixo existente (ex.: do Lutris), vigiar processos, sleep-hook, sem suspensão automática com jogo aberto + aviso de conexão perdida, `config.toml` básico, correção do erro do Agent, `snowctl status`, `snowctl doctor` | **Pronta** (ver 12.1); a correção automática do `BLZBNTBNA00000005` espera um sintoma real |
 | **v0.2** | Casinha própria: criar prefixo via umu, Proton escolhido, fixado e com volta segura, instalar Battle.net (instalador verificado, arquivo local ou importação de jogos, ver seção 5), aplicar ajustes padrão (Windows 11, **escala automática**), opções globais de **MangoHud e GameMode** | **Pronta** (ver 12.2) |
-| **v0.3** | GUI (Relm4/libadwaita): barra de status, tela de jogos instalados com "Jogar" e os **ícones dos jogos tirados dos executáveis**, tela de progresso de inicialização com o Snow e as luzinhas, configurações, notificações, **bandeja só com o Snow**, controle do Battle.net validado (E5, E9, E10) | **Pronta** (ver 12.3) |
+| **v0.3** | GUI (Relm4/libadwaita): barra de status, tela de jogos instalados com "Jogar" e os **ícones dos jogos tirados dos executáveis**, tela de progresso de inicialização com o Snow e as luzinhas, configurações, notificações, **bandeja só com o Snow**, controle do Battle.net validado (E5, E9, E10) | **Pronta** (ver 12.3 e 12.4) |
 | **v0.4** | Repositório de quirks remoto e assinado, lista de jogos com status de compatibilidade, desfazer correções | Não começou |
 | **v0.5** | Gamescope por jogo, perfis isolados por jogo (MangoHud por jogo não dá: o jogo herda o ambiente do Battle.net, O16) | Não começou. A escolha do Proton com backup do prefixo veio antes, na v0.2 |
 | **v0.6** | Exportar diagnóstico, internacionalização (pt-BR e en), polimento | Não começou. O ícone simbólico saiu do plano: o mantenedor prefere o colorido, e ele ficou nítido na bandeja (E12) |
-| **v1.0** | Estável. Avaliar COPR, AUR e repositório Flatpak próprio | Não começou |
+| **v1.0** | Estável. Avaliar COPR, AUR e repositório Flatpak próprio | Em andamento: o RPM (COPR) vem primeiro (seção 10) |
 
 ### 12.1 Estado da v0.1 (2026-11-27)
 
@@ -718,9 +718,9 @@ Assisted-by: Claude (Anthropic)
 
 **Pendente, e por quê:**
 
-- **Reiniciar Battle.net e Agent ao acordar:** nos testes, o Battle.net se reconectou sozinho depois de suspensões curtas (O2). Implementar só quando o uso real mostrar o problema; os logs do serviço ficam no journal para isso
+- ~~Reiniciar Battle.net e Agent ao acordar~~: **feito na v0.3.4** (corrigido na v0.3.6), quando o uso real mostrou o problema: depois de 45 min de suspensão, o Battle.net voltou sem conexão (ver 12.4)
 - **Correção automática do `BLZBNTBNA00000005`:** o código aparece em toda inicialização sem afetar nada (O4). A correção só deve agir com sintoma visível (seção 8)
-- ~~Encerramento gradual de processos~~: **feito** no `snowctl house quit --force` (pedido normal, SIGTERM e SIGKILL pelo `wineserver` da casinha, nunca com jogo aberto; O15). Era pré-requisito das duas acima, que seguem esperando o uso real
+- ~~Encerramento gradual de processos~~: **feito** no `snowctl house quit --force` (pedido normal, SIGTERM e SIGKILL pelo `wineserver` da casinha, nunca com jogo aberto; O15); na v0.3.6 ganhou o SIGTERM e o SIGKILL a cada processo, para a casinha que perde o `wineserver`
 
 ### 12.2 Estado da v0.2 (2026-11-28)
 
@@ -739,6 +739,19 @@ Assisted-by: Claude (Anthropic)
 
 O portal Background deixou de ser necessário: o `snowd` roda como serviço e a bandeja é dele.
 
+### 12.4 Versões 0.3.1 a 0.3.6 (2026-11-28 a 2026-11-30): o uso real
+
+Depois da v0.3, o mantenedor passou a usar o Snow no dia a dia, e cada versão veio do que esse uso mostrou. O detalhe de cada uma está no `CHANGELOG.md`, e o de cada decisão, nas seções acima.
+
+- **0.3.1:** o umu-launcher embutido; a bandeja abre a janela no clique principal (KDE e outros).
+- **0.3.2:** qualquer Proton serve quando não há GE-Proton; o tamanho do Battle.net segue a escala da tela.
+- **0.3.3:** depois de reiniciar o PC, a abertura no login mudou o tamanho do Battle.net sozinha (a escala da tela ainda não estava publicada): na abertura do login, a escala da tela não é seguida.
+- **0.3.4:** o Battle.net é reiniciado depois de toda suspensão (o E4, respondido).
+- **0.3.5:** os itens da bandeja ficavam cinza depois de fechar um jogo (o `enabled` só ia quando era `false`).
+- **0.3.6:** a casinha perdia o `wineserver` na suspensão e não fechava: sinais diretos a cada processo, e o pedido normal ignorado não segura mais o reinício.
+
+Depois da 0.3.6, o **pente fino** para o RPM: limpeza, uma leitura só do `config.toml`, textos sem terminal, as ilustrações de erro e do "Sobre", e o serviço de pacote (ver "Unreleased" no `CHANGELOG.md`).
+
 ## 13 – Experimentos a validar antes de codar
 
 Os experimentos (E) são testes manuais que confirmam se as premissas valem. Registrar os resultados em `docs/experimentos.md`.
@@ -750,7 +763,7 @@ Além dos experimentos planejados abaixo, o `docs/experimentos.md` registra obse
 | E1 | Desligar a aceleração por hardware do Battle.net | A interface melhora de forma perceptível? | Pendente |
 | E2 | GE-Proton recente com NTSYNC ativo | Melhora a resposta geral? `/dev/ntsync` está acessível no Fedora 45? | **Acessível e já em uso** pelo GE-Proton11-14, sem configuração (O5). Falta medir o ganho |
 | E3 | Letra de unidade em vez de link simbólico + versão do Windows | A loja do WoW volta a funcionar? Qual combinação? | **Forte indício: Windows 11** faz a loja abrir; a letra de unidade não foi o fator (O6). Falta o teste inverso |
-| E4 | Script que escuta `PrepareForSleep` e reinicia o Battle.net | Resolve a reconexão? Reiniciar o Battle.net com o WoW aberto causa algum problema? | Em parte: o sinal chega e o Battle.net reconecta sozinho depois de suspensões curtas (O2). Falta suspensão longa e reiniciar com o WoW aberto |
+| E4 | Script que escuta `PrepareForSleep` e reinicia o Battle.net | Resolve a reconexão? Reiniciar o Battle.net com o WoW aberto causa algum problema? | **Respondido no uso real:** depois de suspensões curtas o Battle.net reconecta sozinho (O2), mas depois de 45 min voltou sem conexão; reiniciá-lo resolve (v0.3.4). Com o WoW aberto, o Snow não reinicia nada: o jogo nunca é fechado, e a vigia de conexão avisa |
 | E5 | `--exec="launch WoW"` com o Battle.net já aberto, e com gamescope | O jogo herda o ambiente de quem? Dá para aplicar gamescope por jogo sem abrir o Battle.net dentro do gamescope? | **Quase todo validado** (O8, O16): `--exec="launch WoWF"` abre o jogo (código do produto, não o *uid*), e o jogo herda o ambiente do Battle.net. Falta: gamescope por jogo |
 | E6 | Instalar o Battle.net via `umu-run` do zero, mover a pasta do WoW do Lutris para uma biblioteca mapeada como `G:` | O instalador trava? Em que ponto? O "Localizar jogo" em `G:\World of Warcraft` reaproveita os arquivos sem baixar tudo de novo? A loja do jogo funciona com o jogo em `G:`? | **Respondido** (O6): o instalador não trava (~78 s); o "Localizar jogo" reaproveitou os 49 GB; o jogo roda em `G:`; a loja abre com Windows 11. Testado com `G:` apontando para a pasta existente, sem mover |
 | E7 | AppImage mínimo com GTK4/libadwaita | Roda em Fedora, Ubuntu LTS e Arch? | **Validado** (O10, O11): com o GTK do sistema, nas três. A quebra de layout vista no Ubuntu era o contêiner sem `gtk-xft-dpi` (O11), não a libadwaita 1.5. Não testados: Ubuntu de verdade (com GPU e FUSE), Ubuntu 22.04, sessão X11 |
