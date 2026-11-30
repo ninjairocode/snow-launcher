@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Snow Launcher command line (snowctl)"
+# Not for crates.io: the crates embed files from the repository (data/,
+# third_party/) and only make sense together.
+publish = false
 
 [[bin]]
 name = "snowctl"

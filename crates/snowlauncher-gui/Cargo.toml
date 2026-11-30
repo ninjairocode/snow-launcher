@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Snow Launcher window (GTK 4 and libadwaita)"
+# Not for crates.io: the crates embed files from the repository (data/,
+# third_party/) and only make sense together.
+publish = false
 
 [[bin]]
 name = "snow-launcher"
@@ -18,6 +22,7 @@ default = ["bundled-umu"]
 bundled-umu = ["snowlauncher-wine/bundled-umu"]
 
 [dependencies]
+# Used through relm4::adw; listed to turn on the libadwaita 1.5 API.
 libadwaita = { version = "0.8", features = ["v1_5"] }
 relm4 = { version = "0.10", features = ["libadwaita", "gnome_46"] }
 snowlauncher-core = { version = "0.3.6", path = "../snowlauncher-core" }

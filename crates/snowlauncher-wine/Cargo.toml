@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Snow Launcher house: the Wine/Proton prefix, Battle.net and system integration"
+# Not for crates.io: the crates embed files from the repository (data/,
+# third_party/) and only make sense together.
+publish = false
 
 [features]
 default = ["bundled-umu"]
@@ -26,7 +30,6 @@ ring = "0.17.14"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 snowlauncher-core = { version = "0.3.6", path = "../snowlauncher-core" }
-spki = "0.7"
 thiserror = "2"
 tokio = { version = "1.54.1", features = ["rt"] }
 toml = "1.2.3"

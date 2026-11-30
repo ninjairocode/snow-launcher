@@ -55,7 +55,7 @@ Assisted-by: Claude (Anthropic)
 | `snowlauncher-wine` | — | Prefixo, runtime (umu/GE-Proton), registro, processos Wine |
 | `snowlauncher-daemon` | `snowd` | Vigia, sleep-hook, aplicador de correções, D-Bus |
 | `snowlauncher-cli` | `snowctl` | Cliente D-Bus: status, doctor, launch, quirks |
-| `snowlauncher-gui` | `snow-launcher` | Relm4 + libadwaita (previsto para v0.3, ainda não existe) |
+| `snowlauncher-gui` | `snow-launcher` | Janela: Relm4 + libadwaita |
 
 Prefixo `snowlauncher-` nos crates para não confundir com o crate `snow` (criptografia) do crates.io.
 
