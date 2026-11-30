@@ -84,9 +84,15 @@ impl ForceStep {
     }
 }
 
+/// How long Battle.net gets to answer the close request. A healthy one
+/// leaves in about a second (E10); one still there after this ignored the
+/// request (seen after a suspend), and waiting longer would not help.
+pub const REQUEST_ANSWER: Duration = Duration::from_secs(10);
+
 /// The steps, in order, and how long to wait after each for the house to
 /// empty. After a normal close the Agent and the launchers take ~20 s to
-/// leave (O13).
+/// leave (O13); that wait only happens if Battle.net answered the request
+/// (see [`REQUEST_ANSWER`]).
 pub const FORCE_STEPS: [(ForceStep, Duration); 5] = [
     (ForceStep::Request, Duration::from_secs(30)),
     (ForceStep::Terminate, Duration::from_secs(10)),
@@ -113,6 +119,10 @@ pub trait HouseControl {
 
     /// Waits up to `limit` for the house to be empty; `true` if it is.
     fn wait_empty(&mut self, limit: Duration) -> Result<bool, Self::Error>;
+
+    /// Waits up to `limit` for Battle.net itself to be gone; `true` if it
+    /// is.
+    fn wait_battlenet_gone(&mut self, limit: Duration) -> Result<bool, Self::Error>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,6 +152,11 @@ pub fn force_quit<C: HouseControl>(house: &mut C) -> Result<ForceOutcome, C::Err
             return Ok(ForceOutcome::ProgramsRunning(blocking));
         }
         house.apply(step)?;
+        // An ignored close request: no point waiting for the house to empty
+        // (it would take the whole wait, then go on anyway).
+        if step == ForceStep::Request && !house.wait_battlenet_gone(REQUEST_ANSWER)? {
+            continue;
+        }
         if house.wait_empty(wait)? {
             return Ok(ForceOutcome::Emptied(step));
         }
@@ -161,6 +176,10 @@ mod tests {
         applied: Vec<ForceStep>,
         empty: bool,
         server: bool,
+        /// Battle.net does not answer the close request (after a suspend).
+        ignores_request: bool,
+        /// The longest wait for the house to empty after each step.
+        waited: Vec<(ForceStep, Duration)>,
     }
 
     impl FakeHouse {
@@ -171,6 +190,8 @@ mod tests {
                 applied: Vec::new(),
                 empty: false,
                 server: true,
+                ignores_request: false,
+                waited: Vec::new(),
             }
         }
     }
@@ -206,7 +227,14 @@ mod tests {
             Ok(())
         }
 
-        fn wait_empty(&mut self, _limit: Duration) -> Result<bool, ()> {
+        fn wait_battlenet_gone(&mut self, _limit: Duration) -> Result<bool, ()> {
+            Ok(!self.ignores_request)
+        }
+
+        fn wait_empty(&mut self, limit: Duration) -> Result<bool, ()> {
+            if let Some(&step) = self.applied.last() {
+                self.waited.push((step, limit));
+            }
             self.empty = self
                 .empties_after
                 .is_some_and(|after| self.applied.last() == Some(&after));
@@ -242,6 +270,36 @@ mod tests {
             Ok(ForceOutcome::StillRunning(vec!["wineserver".to_owned()]))
         );
         assert_eq!(never.applied, FORCE_STEPS.map(|(step, _)| step));
+    }
+
+    #[test]
+    fn an_answered_request_gives_the_agent_time_to_leave() {
+        let mut house = FakeHouse::new(Some(ForceStep::Request));
+        assert_eq!(
+            force_quit(&mut house),
+            Ok(ForceOutcome::Emptied(ForceStep::Request))
+        );
+        assert_eq!(house.waited, [(ForceStep::Request, FORCE_STEPS[0].1)]);
+    }
+
+    #[test]
+    fn an_ignored_request_moves_on_without_the_long_wait() {
+        // After a suspend: Battle.net ignores the request, SIGTERM works.
+        let mut house = FakeHouse::new(Some(ForceStep::Terminate));
+        house.ignores_request = true;
+        assert_eq!(
+            force_quit(&mut house),
+            Ok(ForceOutcome::Emptied(ForceStep::Terminate))
+        );
+        // Still gradual: the request went out first...
+        assert_eq!(house.applied, [ForceStep::Request, ForceStep::Terminate]);
+        // ...but the 30 s wait for the house to empty was skipped.
+        assert!(
+            house
+                .waited
+                .iter()
+                .all(|(step, _)| *step != ForceStep::Request)
+        );
     }
 
     #[test]

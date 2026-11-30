@@ -714,10 +714,13 @@ fn force_quit(dry_run: bool, out: &mut impl io::Write) -> Result<()> {
         }
         writeln!(out, "  running: {}", running.join(", "))?;
         for (step, wait) in FORCE_STEPS {
-            let skipped = if step.needs_server() {
-                " (skipped if the house lost its wineserver)"
-            } else {
-                ""
+            let skipped = match step {
+                snowlauncher_core::shutdown::ForceStep::Request => {
+                    " (skipped if the house lost its wineserver; the wait only if \
+                     Battle.net leaves within 10 s, else on to the next step)"
+                }
+                _ if step.needs_server() => " (skipped if the house lost its wineserver)",
+                _ => "",
             };
             writeln!(
                 out,
