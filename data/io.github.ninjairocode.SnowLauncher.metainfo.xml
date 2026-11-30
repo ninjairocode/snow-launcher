@@ -52,6 +52,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.7" date="2026-11-30">
+      <description>
+        <p>Battle.net stays open when Snow's background service restarts, and Snow comes as an RPM.</p>
+        <ul>
+          <li>Restarting or updating Snow's background service no longer closes Battle.net, or a game it opened</li>
+          <li>An RPM package; on its first run the window turns on the background service the package ships</li>
+          <li>The window no longer sends you to a terminal, and shows new pictures when something is missing or went wrong, and in About</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.6" date="2026-11-30">
       <description>
         <p>Battle.net restarts reliably after a suspend, and faster.</p>
