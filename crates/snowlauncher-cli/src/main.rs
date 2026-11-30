@@ -384,6 +384,13 @@ fn service_command(action: ServiceAction) -> Result<()> {
     let mut systemd = service::Systemctl;
     let mut out = io::stdout().lock();
 
+    // A package ships the unit: turn it on or off, never write a user unit
+    // over it (it would hide the package's). A path given by hand still
+    // writes one, on purpose.
+    let by_hand = matches!(action, ServiceAction::Install { snowd: Some(_), .. });
+    if !by_hand && snowlauncher_wine::user_service::is_packaged() {
+        return packaged_service(&action, &mut out);
+    }
     match action {
         ServiceAction::Install { dry_run, snowd } => {
             // A path given by hand wins; otherwise what this install
@@ -430,6 +437,46 @@ fn service_command(action: ServiceAction) -> Result<()> {
             run_plan(&mut out, &steps, "", dry_run, &mut systemd)?;
         }
     }
+    Ok(())
+}
+
+/// `snowctl service install|uninstall` for the service a package ships:
+/// `systemctl --user enable --now` or `disable --now`.
+fn packaged_service(action: &ServiceAction, out: &mut impl io::Write) -> Result<()> {
+    let (args, dry_run, done) = match action {
+        ServiceAction::Install { dry_run, .. } => (
+            ["enable", "--now"],
+            *dry_run,
+            "snowd is running as a service. Logs: journalctl --user -u snowd -f",
+        ),
+        ServiceAction::Uninstall { dry_run } => (
+            ["disable", "--now"],
+            *dry_run,
+            "The service is off; it stays installed with the package.",
+        ),
+    };
+    let source = snowlauncher_wine::user_service::unit_source();
+    writeln!(
+        out,
+        "The service comes with the package ({}).",
+        source
+            .as_deref()
+            .map_or_else(|| "?".into(), |path| path.display().to_string())
+    )?;
+    let command = format!("systemctl --user {} {}", args.join(" "), service::UNIT_NAME);
+    if dry_run {
+        writeln!(out, "would run: {command}")?;
+        return Ok(());
+    }
+    let ok = std::process::Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .arg(service::UNIT_NAME)
+        .status()
+        .with_context(|| format!("could not run {command}"))?
+        .success();
+    anyhow::ensure!(ok, "{command} failed");
+    writeln!(out, "{done}")?;
     Ok(())
 }
 

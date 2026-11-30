@@ -1,6 +1,8 @@
 //! The `snowd` user service, through `systemctl --user` (separate
-//! arguments, never a shell string). Installing and removing the unit is
-//! `snowctl service`; this only looks at it and turns it on or off.
+//! arguments, never a shell string). The unit comes from a package
+//! (`/usr/lib/systemd/user`), or Snow writes it (`~/.config/systemd/user`:
+//! an AppImage by itself, a build from source with `snowctl service
+//! install`). This looks at it and turns it on or off.
 
 use std::io;
 use std::path::PathBuf;
@@ -25,9 +27,46 @@ pub fn unit_path() -> Option<PathBuf> {
     BaseDirs::new().map(|dirs| dirs.config_dir().join("systemd/user").join(UNIT_NAME))
 }
 
-/// Whether the service is installed (its unit file exists).
+/// One property of the unit, as systemd sees it (`systemctl --user show`).
+fn unit_property(name: &str) -> Option<String> {
+    let output = Command::new("systemctl")
+        .args(["--user", "show", "--value", "-p", name, UNIT_NAME])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (output.status.success() && !value.is_empty()).then_some(value)
+}
+
+/// The unit file systemd uses, wherever it is (a package's, or the one
+/// Snow wrote); `None` if systemd does not know the unit.
+pub fn unit_source() -> Option<PathBuf> {
+    (unit_property("LoadState")? == "loaded")
+        .then(|| unit_property("FragmentPath").map(PathBuf::from))
+        .flatten()
+}
+
+/// Whether the service is installed: systemd knows it, from any folder
+/// (a package's too). Without an answer from systemd, whether the unit
+/// Snow writes is there.
 pub fn is_installed() -> bool {
-    unit_path().is_some_and(|path| path.is_file())
+    unit_source().is_some() || unit_path().is_some_and(|path| path.is_file())
+}
+
+/// Whether the unit is a package's (not one Snow wrote in the user's
+/// config): `snowctl service` then turns it on or off instead of writing
+/// its own, which would hide the package's.
+pub fn is_packaged() -> bool {
+    unit_source().is_some_and(|source| Some(&source) != unit_path().as_ref())
+}
+
+/// Marks that the window turned the packaged service on once for this
+/// user (see `snowlauncher_core::packaging::enables_packaged_service`).
+fn packaged_service_mark() -> Option<PathBuf> {
+    BaseDirs::new()?
+        .state_dir()
+        .map(|state| state.join("snow-launcher").join("packaged-service-set-up"))
 }
 
 fn systemctl(args: &[&str]) -> io::Result<bool> {
@@ -81,6 +120,8 @@ pub enum ServiceUpdate {
     Installed,
     /// The AppImage moved: the service now runs it from its new place.
     Repointed,
+    /// First run of a package: its service turned on and started.
+    Enabled,
 }
 
 /// Sets the `snowd` service up for an AppImage (see
@@ -90,6 +131,9 @@ pub enum ServiceUpdate {
 /// including a service the user turned off at login.
 pub fn ensure_service(kind: &InstallKind) -> io::Result<ServiceUpdate> {
     use snowlauncher_core::packaging::{ServiceAction, render_unit, service_action};
+    if matches!(kind, InstallKind::SystemPackage) {
+        return ensure_packaged_service(kind);
+    }
     let Some(path) = unit_path() else {
         return Ok(ServiceUpdate::Unchanged);
     };
@@ -122,6 +166,34 @@ pub fn ensure_service(kind: &InstallKind) -> io::Result<ServiceUpdate> {
             ServiceUpdate::Repointed
         }
     })
+}
+
+/// A package's service: turned on (and started) the first time the window
+/// opens, once per user.
+fn ensure_packaged_service(kind: &InstallKind) -> io::Result<ServiceUpdate> {
+    use snowlauncher_core::packaging::enables_packaged_service;
+    let Some(mark) = packaged_service_mark() else {
+        return Ok(ServiceUpdate::Unchanged);
+    };
+    let enabled = starts_at_login().unwrap_or(false);
+    if !enables_packaged_service(kind, is_installed(), enabled, mark.exists()) {
+        // Already on (by the user, or an earlier run): remember it, so
+        // turning it off later is respected.
+        if enabled && !mark.exists() {
+            write_mark(&mark)?;
+        }
+        return Ok(ServiceUpdate::Unchanged);
+    }
+    checked(&["enable", "--now", UNIT_NAME])?;
+    write_mark(&mark)?;
+    Ok(ServiceUpdate::Enabled)
+}
+
+fn write_mark(mark: &std::path::Path) -> io::Result<()> {
+    if let Some(dir) = mark.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    crate::house::write_atomic(mark, b"")
 }
 
 /// Restarts `snowd` (to run a newly installed version).
