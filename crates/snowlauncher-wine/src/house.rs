@@ -613,6 +613,16 @@ pub fn quit_battlenet(runner: &UmuRunner) -> Result<QuitOutcome, HouseError> {
         QuitDecision::ProgramsRunning(names) => return Ok(QuitOutcome::ProgramsRunning(names)),
         QuitDecision::Quit => {}
     }
+    // A house that lost its wineserver does not hear the request (seen
+    // after a suspend): close it the gradual way, which reaches orphans.
+    if house_lost_server(&runner.prefix)? {
+        use snowlauncher_core::shutdown::ForceOutcome;
+        return Ok(match force_quit_house(runner)? {
+            ForceOutcome::ProgramsRunning(names) => QuitOutcome::ProgramsRunning(names),
+            ForceOutcome::StillRunning(_) => QuitOutcome::StillOpen,
+            ForceOutcome::AlreadyEmpty | ForceOutcome::Emptied(_) => QuitOutcome::Closed,
+        });
+    }
     runner
         .run_alongside(&["taskkill", "/im", "Battle.net.exe"])
         .map_err(|error| HouseError::Step {
@@ -680,6 +690,19 @@ impl snowlauncher_core::shutdown::HouseControl for WineHouse<'_> {
             }
         }
         Ok(())
+    }
+
+    fn wait_battlenet_gone(&mut self, limit: std::time::Duration) -> Result<bool, HouseError> {
+        let started = std::time::Instant::now();
+        loop {
+            if battlenet_pid(&self.runner.prefix)?.is_none() {
+                return Ok(true);
+            }
+            if started.elapsed() >= limit {
+                return Ok(false);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
     }
 
     fn wait_empty(&mut self, limit: std::time::Duration) -> Result<bool, HouseError> {
