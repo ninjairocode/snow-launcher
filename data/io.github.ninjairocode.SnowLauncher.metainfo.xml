@@ -46,6 +46,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.3.6" date="2026-11-30">
+      <description>
+        <p>Battle.net restarts reliably after a suspend, and faster.</p>
+        <ul>
+          <li>A Battle.net left stuck by a suspend is closed and reopened, where before the restart and Quit Battle.net could fail</li>
+          <li>Opening Battle.net on a stuck house starts it fresh instead of leaving it stuck</li>
+          <li>The restart no longer waits half a minute for a Battle.net that ignores the request to close</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.5" date="2026-11-29">
       <description>
         <p>The tray menu follows the game again.</p>
