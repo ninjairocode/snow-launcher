@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Snow Launcher background service (snowd): watches suspend, games and the tray"
+# Not for crates.io: the crates embed files from the repository (data/,
+# third_party/) and only make sense together.
+publish = false
 
 [[bin]]
 name = "snowd"
@@ -20,7 +24,6 @@ bundled-umu = ["snowlauncher-wine/bundled-umu"]
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
-directories = "6.0.0"
 futures-util = { version = "0.3.34", default-features = false }
 snowlauncher-core = { version = "0.3.6", path = "../snowlauncher-core" }
 snowlauncher-wine = { version = "0.3.6", path = "../snowlauncher-wine", default-features = false }

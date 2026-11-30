@@ -1459,7 +1459,6 @@ version = "0.3.6"
 dependencies = [
  "anyhow",
  "clap",
- "directories",
  "futures-util",
  "snowlauncher-core",
  "snowlauncher-wine",
@@ -1497,7 +1496,6 @@ dependencies = [
  "serde",
  "sha2",
  "snowlauncher-core",
- "spki",
  "tempfile",
  "thiserror",
  "tokio",
