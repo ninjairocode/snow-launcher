@@ -46,6 +46,9 @@ const STATUS_ROWS: usize = 4;
 const GAMES_EVERY: Duration = Duration::from_secs(30);
 
 const EMPTY_SVG: &[u8] = include_bytes!("../../../data/illustrations/empty.svg");
+const ERROR_SVG: &[u8] = include_bytes!("../../../data/illustrations/error.svg");
+/// Snow, in full, beside the doghouse: the picture of "About".
+const ABOUT_SVG: &[u8] = include_bytes!("../../../data/illustrations/about.svg");
 /// The doghouse with 0 to 3 lights on.
 const LIGHTS_SVG: [&[u8]; 4] = [
     include_bytes!("../../../data/illustrations/progress-0.svg"),
@@ -76,6 +79,7 @@ impl App {
     fn illustration(&self) -> Option<&gtk::gdk::Texture> {
         match self.text().0 {
             Illustration::Empty => self.art.empty.as_ref(),
+            Illustration::Error => self.art.error.as_ref(),
             Illustration::Lights(on) => self.art.lights.get(on)?.as_ref(),
         }
     }
@@ -658,7 +662,7 @@ impl Component for App {
                     let mut games_read: Option<Instant> = None;
                     let mut was_ready = false;
                     loop {
-                        let rows = status_rows(&query_async().await);
+                        let rows = status_rows(&query_async().await, &service_hint());
                         let house = read_house();
                         let battlenet = battlenet_view(&house, &mut tracker);
                         let is_ready = battlenet == BattlenetView::Ready;
@@ -918,6 +922,7 @@ const ILLUSTRATION_HEIGHT: i32 = 200;
 struct Illustrations {
     scale: i32,
     empty: Option<gtk::gdk::Texture>,
+    error: Option<gtk::gdk::Texture>,
     /// The doghouse with 0 to 3 lights on.
     lights: Vec<Option<gtk::gdk::Texture>>,
 }
@@ -928,6 +933,7 @@ impl Illustrations {
         Self {
             scale,
             empty: texture("empty.svg", EMPTY_SVG, scale),
+            error: texture("error.svg", ERROR_SVG, scale),
             lights: LIGHTS_SVG
                 .iter()
                 .enumerate()
@@ -1000,8 +1006,10 @@ fn install_app_icon(window: &adw::ApplicationWindow) {
     };
     let dir = std::path::PathBuf::from(runtime).join("snow-launcher/gui-icons");
     let file = dir.join(format!("{APP_ID}.svg"));
+    let about = dir.join(format!("{ABOUT_ICON}.svg"));
     let written = std::fs::create_dir_all(&dir)
-        .and_then(|()| snowlauncher_wine::house::write_atomic(&file, APP_ICON_SVG));
+        .and_then(|()| snowlauncher_wine::house::write_atomic(&file, APP_ICON_SVG))
+        .and_then(|()| snowlauncher_wine::house::write_atomic(&about, ABOUT_SVG));
     if written.is_err() {
         return;
     }
@@ -1009,11 +1017,26 @@ fn install_app_icon(window: &adw::ApplicationWindow) {
     gtk::Window::set_default_icon_name(APP_ID);
 }
 
+/// The name `about.svg` gets among the window's icons (see
+/// `install_app_icon`): "About" shows it in place of the app icon.
+const ABOUT_ICON: &str = "io.github.ninjairocode.SnowLauncher-about";
+
+/// How to get the background service going, for this install (shown when
+/// it is not running).
+fn service_hint() -> String {
+    use snowlauncher_wine::user_service;
+    if user_service::is_installed() {
+        "Close Snow Launcher and open it again to start it.".to_owned()
+    } else {
+        user_service::install_kind().service_setup_hint().to_owned()
+    }
+}
+
 /// "About Snow Launcher".
 fn about_dialog() -> adw::AboutDialog {
     let about = adw::AboutDialog::builder()
         .application_name("Snow Launcher")
-        .application_icon(APP_ID)
+        .application_icon(ABOUT_ICON)
         .version(env!("CARGO_PKG_VERSION"))
         .developer_name("ninjairocode")
         .comments(

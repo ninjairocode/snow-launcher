@@ -469,8 +469,8 @@ Cada capacidade vira uma operação do `snowd` exposta no D-Bus (hoje a interfac
 |---|---|
 | Tela de progresso (inicialização, seção 5) | O Snow espiando pela porta e **três luzinhas no contorno do telhado que acendem uma por etapa**: "Preparando o ambiente…", "O Battle.net está iniciando…", "Pronto" (`progress-1.svg` a `progress-3.svg`). Casinha de cachorro não tem janela, por isso luzinhas |
 | Tela vazia (nenhum jogo) | A casinha com a porta aberta, ninguém dentro e a tigelinha do lado: "Nenhum jogo ainda" (`empty.svg`) |
-| Tela de erro | A casinha apagada e o Snow do lado de fora com um "?", com o diagnóstico e a correção sugerida (`error.svg`) |
-| "Sobre" | O Snow inteiro, de mago, ao lado da casinha, com a dedicatória (`about.svg`) |
+| Tela de erro | A casinha apagada e o Snow do lado de fora com um "?", com o diagnóstico e a correção sugerida (`error.svg`; **em uso**: falta algo para criar a casinha, a criação falhou, ou a instalação do Battle.net parou) |
+| "Sobre" | O Snow inteiro, de mago, ao lado da casinha, com a dedicatória (`about.svg`; **em uso**, no lugar do ícone do "Sobre") |
 | README e site | Ícone no topo; o Snow e a casinha como ilustração principal |
 
 **Depois (ideia, não compromisso):** uma janelinha de abertura recortada em formato de casinha enquanto o Battle.net inicia. Só quando houver GUI para testar as limitações do Wayland com janelas especiais.

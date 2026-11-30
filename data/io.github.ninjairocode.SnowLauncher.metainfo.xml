@@ -16,11 +16,17 @@
   <description>
     <p>
       A companion for running the official Battle.net app under Wine or Proton.
-      It sets up a dedicated environment for it, installs Battle.net with a
-      verified installer, imports games from other launchers, and watches over
-      your play: no automatic suspend while a game runs, and a warning when a
-      game's connection dies.
+      It sets up a dedicated environment for it on its first run, installs
+      Battle.net with a verified installer, and imports games from other
+      launchers.
     </p>
+    <ul>
+      <li>Your games and Battle.net one click away, in a window and in the tray</li>
+      <li>No automatic suspend while a game runs, and a warning when a game's connection dies</li>
+      <li>After a suspend, Battle.net is closed and reopened so it comes back connected</li>
+      <li>Battle.net's size follows your screen's scale</li>
+      <li>Optional MangoHud and GameMode, using the ones you installed</li>
+    </ul>
     <p>
       Snow Launcher never talks to Blizzard's servers, never touches your
       credentials and never changes games. It is an independent project, not

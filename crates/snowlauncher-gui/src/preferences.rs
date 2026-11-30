@@ -307,8 +307,12 @@ fn startup_group(dialog: &adw::PreferencesDialog, config: &Config) -> adw::Prefe
             "The tray icon and the protections while you play (no suspend, lost \
              connection warning) start with your session. Off, Snow starts when you \
              open this window."
+                .to_owned()
         } else {
-            "The background service is not installed: run `snowctl service install`."
+            format!(
+                "The background service is not installed. {}",
+                user_service::install_kind().service_setup_hint()
+            )
         })
         .active(installed && user_service::starts_at_login().unwrap_or(false))
         .sensitive(installed)

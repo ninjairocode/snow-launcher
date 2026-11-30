@@ -52,6 +52,20 @@ impl InstallKind {
         !matches!(self, InstallKind::SystemPackage)
     }
 
+    /// How to get the background service when it is not installed, for
+    /// the user: only a build from source needs a command.
+    pub fn service_setup_hint(&self) -> &'static str {
+        match self {
+            InstallKind::AppImage(_) => {
+                "Snow sets it up when its window opens: close Snow Launcher and open it again."
+            }
+            InstallKind::SystemPackage => {
+                "It comes with the package: reinstall Snow Launcher if it is missing."
+            }
+            InstallKind::Development => "Install it with `snowctl service install`.",
+        }
+    }
+
     /// Whether Snow looks for and offers its own updates: only as an
     /// AppImage. A package is updated by the system; a program must not
     /// replace files a package manager owns.
@@ -331,6 +345,22 @@ mod tests {
         assert_eq!(
             service_action(&InstallKind::SystemPackage, None, gone),
             ServiceAction::Leave
+        );
+    }
+
+    #[test]
+    fn only_a_build_from_source_is_told_to_run_a_command() {
+        let appimage = InstallKind::AppImage(PathBuf::from(IMAGE));
+        assert!(!appimage.service_setup_hint().contains("snowctl"));
+        assert!(
+            !InstallKind::SystemPackage
+                .service_setup_hint()
+                .contains("snowctl")
+        );
+        assert!(
+            InstallKind::Development
+                .service_setup_hint()
+                .contains("snowctl service install")
         );
     }
 }
