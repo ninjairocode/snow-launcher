@@ -12,7 +12,7 @@ use snowlauncher_core::config::{Config, expand_home};
 use snowlauncher_core::display::choose_dpi;
 use snowlauncher_core::house::{Existing, HouseInputs, HouseStep, plan_house};
 
-use crate::config_file::{default_config_path, read_config};
+use crate::config_file::current_config;
 use crate::desktop::desktop_dpi;
 use crate::house::{UmuRunner, create, create_log_path, load_record, record_path, save_record};
 use crate::prefix::{default_prefix_path, prefixes_root};
@@ -63,13 +63,6 @@ pub enum FirstRunError {
     House(#[from] crate::house::HouseError),
 }
 
-fn config() -> Config {
-    default_config_path()
-        .and_then(|path| read_config(&path).ok().flatten())
-        .map(|loaded| loaded.config)
-        .unwrap_or_default()
-}
-
 /// The configured Proton (if it is one), else the default one (the newest
 /// GE-Proton, else any other Proton found).
 fn runtime(config: &Config, home: &Path) -> Option<Runtime> {
@@ -104,7 +97,7 @@ pub fn house_prerequisites() -> Vec<Missing> {
     } else if on_path("python3").is_none() {
         missing.push(Missing::Python);
     }
-    if home.is_none_or(|home| runtime(&config(), &home).is_none()) {
+    if home.is_none_or(|home| runtime(&current_config(), &home).is_none()) {
         missing.push(Missing::Proton);
     }
     missing
@@ -127,7 +120,7 @@ pub fn create_default_house(
     if load_record(&record_file)?.is_some() {
         return Err(FirstRunError::AlreadyThere);
     }
-    let config = config();
+    let config = current_config();
     let runtime = runtime(&config, &home).ok_or(FirstRunError::Missing(vec![Missing::Proton]))?;
     let umu_run = find_umu_run().ok_or(FirstRunError::Missing(vec![Missing::UmuRun]))?;
     let prefix = default_prefix_path().ok_or(FirstRunError::NoFolders)?;
