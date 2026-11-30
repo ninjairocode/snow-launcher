@@ -74,6 +74,18 @@ ways. Snow Launcher is a companion focused on that one setup:
 
 ## Install
 
+### Fedora (COPR)
+
+```sh
+sudo dnf copr enable ninjairocode/snow-launcher
+sudo dnf install snow-launcher
+```
+
+Then open **Snow Launcher** from the applications menu. Once the COPR is
+enabled, Snow also shows in GNOME Software.
+
+### Any distribution (AppImage)
+
 1. Download `Snow_Launcher-<version>-x86_64.AppImage` from the
    [latest release](https://github.com/ninjairocode/snow-launcher/releases/latest).
 2. Put it in a folder of your own that it can stay in, such as
@@ -88,10 +100,12 @@ ways. Snow Launcher is a companion focused on that one setup:
    Or, in the file manager: Properties → "Executable as Program", then
    double-click it.
 
-On the first run, Snow sets itself up: it creates its Battle.net "house",
+### First run
+
+On the first run, Snow sets itself up: it creates its Battle.net "house" and
 starts its background service (the tray icon and the protections while you
-play) and adds itself to the applications menu. If there is no Proton at all,
-it says what to install.
+play); the AppImage also adds itself to the applications menu. If there is no
+Proton at all, it says what to install.
 
 Then, in the window: **Open Download Page** to download Battle.net's
 installer in your browser, **Install Battle.net**, log in, and **Import** your
@@ -100,10 +114,13 @@ a game through Battle.net.
 
 ### Updates
 
-Once a day Snow asks GitHub whether a newer version is out. If there is, a
-banner offers **Update**: the new AppImage is downloaded, checked against the
-maintainer's signature, and put in place of the old one, which is kept as
-`.previous`. You can turn this off in Preferences. What changed in each
+From COPR, updates come with your system's (`sudo dnf upgrade`, or GNOME
+Software).
+
+As an AppImage, once a day Snow asks GitHub whether a newer version is out. If
+there is, a banner offers **Update**: the new AppImage is downloaded, checked
+against the maintainer's signature, and put in place of the old one, which is
+kept as `.previous`. You can turn this off in Preferences. What changed in each
 version is in the [changelog](CHANGELOG.md).
 
 ## Install from source

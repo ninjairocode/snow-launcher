@@ -76,6 +76,18 @@ conhecidos. O Snow Launcher é um companheiro focado nesse cenário:
 
 ## Instalar
 
+### Fedora (COPR)
+
+```sh
+sudo dnf copr enable ninjairocode/snow-launcher
+sudo dnf install snow-launcher
+```
+
+Depois abra o **Snow Launcher** pelo menu de aplicativos. Com o COPR ativado,
+o Snow também aparece na loja do GNOME (GNOME Software).
+
+### Qualquer distribuição (AppImage)
+
 1. Baixe `Snow_Launcher-<versão>-x86_64.AppImage` na
    [última versão](https://github.com/ninjairocode/snow-launcher/releases/latest).
 2. Coloque numa pasta sua onde ele possa ficar, como `~/Applications` (é ali
@@ -90,10 +102,12 @@ conhecidos. O Snow Launcher é um companheiro focado nesse cenário:
    Ou, no gerenciador de arquivos: Propriedades → "Executável como
    programa", e depois dois cliques.
 
-Na primeira vez, o Snow se configura sozinho: cria a "casinha" do Battle.net,
-liga o serviço de fundo (o ícone da bandeja e as proteções enquanto você joga)
-e se adiciona ao menu de aplicativos. Se não houver nenhum Proton, ele diz o
-que instalar.
+### Primeira vez
+
+Na primeira vez, o Snow se configura sozinho: cria a "casinha" do Battle.net e
+liga o serviço de fundo (o ícone da bandeja e as proteções enquanto você
+joga); a AppImage também se adiciona ao menu de aplicativos. Se não houver
+nenhum Proton, ele diz o que instalar.
 
 Depois, na janela: **Open Download Page** para baixar o instalador do
 Battle.net no navegador, **Install Battle.net**, faça o login e **Import** os
@@ -102,10 +116,13 @@ jogo pelo Battle.net.
 
 ### Atualizações
 
-Uma vez por dia o Snow pergunta ao GitHub se há versão nova. Se houver, uma
-faixa oferece **Update**: a AppImage nova é baixada, conferida pela assinatura
-do mantenedor e posta no lugar da antiga, que fica guardada como `.previous`.
-Dá para desligar nas Preferências. O que mudou em cada versão está no
+Pelo COPR, as atualizações chegam com as do sistema (`sudo dnf upgrade`, ou a
+loja do GNOME).
+
+Na AppImage, uma vez por dia o Snow pergunta ao GitHub se há versão nova. Se
+houver, uma faixa oferece **Update**: a AppImage nova é baixada, conferida
+pela assinatura do mantenedor e posta no lugar da antiga, que fica guardada
+como `.previous`. Dá para desligar nas Preferências. O que mudou em cada versão está no
 [changelog](CHANGELOG.md) (em inglês).
 
 ## Instalar a partir do código

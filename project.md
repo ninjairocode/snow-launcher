@@ -665,14 +665,16 @@ Pendente:
 - **Serviço num pacote (feito; testado com o RPM):** o pacote instala `snowd.service` em `/usr/lib/systemd/user/` **sem ligá-lo** (é escolha de cada usuário, e o Fedora quer serviços desligados por padrão). O Snow pergunta ao systemd se conhece a unidade (`systemctl --user show -p LoadState,FragmentPath`), de qualquer pasta, em vez de procurar só o arquivo em `~/.config`. Na primeira vez que a janela abre, ela **habilita e inicia** o serviço do pacote, uma vez por usuário (marca em `~/.local/state/snow-launcher/packaged-service-set-up`); depois disso, quem o desligou nas Preferências o mantém desligado (decisão pura `enables_packaged_service`, com teste). `snowctl service install`/`uninstall` com o serviço de um pacote só fazem `enable --now`/`disable --now`, sem escrever uma unidade em `~/.config` por cima da do pacote; um caminho dado à mão (`--snowd`) ainda escreve uma, de propósito.
 - Arquivos `.desktop` e `metainfo.xml` com o ícone `io.github.ninjairocode.SnowLauncher.svg`: **feitos**, em `data/` (validados com `desktop-file-validate` e `appstreamcli`). O nome do `.desktop` é o app id da janela, para o GNOME ligar a janela ao atalho. Na AppImage e na instalação de desenvolvimento, o `snowd` (a cada início) e a janela instalam o atalho, com o `Exec` absoluto, e o ícone em `~/.local/share`, só quando algo mudou (por exemplo, a AppImage foi movida). Num pacote do sistema, quem instala é o pacote.
 
-### RPM (em andamento)
+### RPM (feito: COPR `ninjairocode/snow-launcher`)
 
 - `packaging/rpm/`: o `snow-launcher.spec.in` (modelo) e o `make-srpm.sh`, que gera o SRPM a partir do git: o tarball do código, o das dependências do Rust (`cargo vendor`, para compilar **sem rede**) e o `.spec` com a versão, as licenças e os `Provides: bundled(crate(...))` calculados na hora a partir do `Cargo.lock` (`rpm_metadata.py`), para nunca ficarem velhos. O `.copr/Makefile` é a entrada do COPR (método `make_srpm`).
 - O pacote: os três programas em `/usr/bin`, o atalho, o ícone, o `metainfo` e o serviço `snowd.service` em `/usr/lib/systemd/user/` (desligado; a janela o liga na primeira vez, ver "Serviço num pacote"). Compila com o Rust do sistema, com o umu embutido (`Provides: bundled(umu-launcher)`), e o `%check` roda os testes e valida o atalho e o `metainfo`. `Requires: python3` (o `umu-run` é Python); `Suggests:` GameMode e MangoHud.
 
+- **No COPR (2026-11-30):** projeto `ninjairocode/snow-launcher`, Fedora 43, 44 e 45 (x86_64), método `make_srpm` a partir da tag, metadados AppStream ligados (aparece na loja do GNOME com o COPR ativado). A v0.3.7 compilou nos três. Testado na máquina do mantenedor: `dnf copr enable` e `dnf upgrade` trouxeram o 0.3.7 do COPR; na primeira abertura a janela ligou o serviço do pacote e mostrou o aviso. Desde então, o mantenedor usa o pacote do COPR no dia a dia (a instalação de desenvolvimento foi removida).
+
 ### Depois
 
-1. **Fedora COPR** (RPM). A política do Fedora permite contribuições assistidas por IA, com transparência. Conferir as regras atuais do COPR antes.
+1. ~~**Fedora COPR** (RPM)~~: feito. A política do Fedora permite contribuições assistidas por IA, com transparência. Conferir as regras atuais do COPR antes.
 2. **AUR**.
 3. **Repositório Flatpak próprio** (`.flatpakref`). **Não usar o Flathub**: a política de maio de 2026 proíbe apps com código assistido por IA, com exceção só para projetos maduros, e mesmo assim sem garantia. Também é proibido usar IA no próprio envio. Nunca esconder o uso de IA para tentar entrar.
    - Testar cedo as permissões de sandbox: barramento do sistema (logind), pastas de jogos, controle do Wine.
