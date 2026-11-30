@@ -24,7 +24,9 @@ pub struct StatusRow {
 }
 
 /// The four status rows, from what `snowd` reports.
-pub fn status_rows(daemon: &DaemonState) -> Vec<StatusRow> {
+/// `setup_hint` says how to get the background service going when it is
+/// not running (it depends on how Snow was installed).
+pub fn status_rows(daemon: &DaemonState, setup_hint: &str) -> Vec<StatusRow> {
     let row = |icon, title, value: &str| StatusRow {
         icon,
         title,
@@ -37,10 +39,9 @@ pub fn status_rows(daemon: &DaemonState) -> Vec<StatusRow> {
             return snow("An older version is running: update Snow Launcher");
         }
         DaemonState::NotRunning => {
-            return snow(
-                "Not running: no protection while you play. Install its service with \
-                 `snowctl service install`",
-            );
+            return snow(&format!(
+                "Not running: no protection while you play. {setup_hint}"
+            ));
         }
         DaemonState::Unknown(_) => return snow("Could not reach Snow's background service"),
     };
@@ -179,6 +180,8 @@ impl SessionTracker {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Illustration {
     Empty,
+    /// The doghouse dark, Snow outside with a "?": something went wrong.
+    Error,
     /// The doghouse with this many lights on (0 to 3).
     Lights(usize),
 }
@@ -189,8 +192,8 @@ pub fn house_text(house: &House, battlenet: BattlenetView) -> (Illustration, &'s
         (House::Missing, _) => (
             Illustration::Empty,
             "No house yet",
-            "Snow keeps Battle.net in a house of its own. Create it in a terminal with \
-             snowctl house create, then come back here.",
+            "Snow keeps Battle.net in a house of its own, and sets it up when this window \
+             opens.",
         ),
         (House::NoBattlenet, _) => (
             Illustration::Empty,
@@ -255,17 +258,17 @@ pub fn install_text(
                 .to_owned(),
         ),
         InstallState::Stalled => (
-            Illustration::Empty,
+            Illustration::Error,
             "The installation stopped",
             stopped("The installer made no progress for 5 minutes"),
         ),
         InstallState::ExitedWithoutBattlenet => (
-            Illustration::Empty,
+            Illustration::Error,
             "The installation stopped",
             stopped("The installer closed but Battle.net did not open"),
         ),
         InstallState::TimedOut => (
-            Illustration::Empty,
+            Illustration::Error,
             "The installation stopped",
             stopped("It took more than 30 minutes"),
         ),
@@ -312,7 +315,7 @@ pub fn setup_text(setup: &SetupState) -> (Illustration, &'static str, String) {
             )
         }
         SetupState::Missing(what) => (
-            Illustration::Empty,
+            Illustration::Error,
             "Almost ready",
             format!(
                 "Snow needs {}. Install {}, then press Try Again.",
@@ -321,7 +324,7 @@ pub fn setup_text(setup: &SetupState) -> (Illustration, &'static str, String) {
             ),
         ),
         SetupState::Failed(problem) => (
-            Illustration::Empty,
+            Illustration::Error,
             "The house could not be set up",
             problem.clone(),
         ),
@@ -404,7 +407,7 @@ mod tests {
 
     #[test]
     fn shows_what_snowd_sees() {
-        let rows = status_rows(&running(&["World of Warcraft"], true, "lost"));
+        let rows = status_rows(&running(&["World of Warcraft"], true, "lost"), "");
         let values: Vec<&str> = rows.iter().map(|row| row.value.as_str()).collect();
         assert_eq!(
             values,
@@ -419,14 +422,17 @@ mod tests {
 
     #[test]
     fn a_missing_daemon_is_one_row_with_a_hint() {
-        let rows = status_rows(&DaemonState::NotRunning);
+        let rows = status_rows(
+            &DaemonState::NotRunning,
+            "Install it with `snowctl service install`.",
+        );
         assert_eq!(rows.len(), 1);
         assert!(rows[0].value.contains("snowctl service install"));
     }
 
     #[test]
     fn unknown_connection_states_are_shown_as_is() {
-        let rows = status_rows(&running(&[], false, "hibernating"));
+        let rows = status_rows(&running(&[], false, "hibernating"), "");
         assert_eq!(rows[3].value, "hibernating");
     }
 
@@ -434,10 +440,11 @@ mod tests {
     fn each_house_state_has_its_illustration_and_hint() {
         let closed = BattlenetView::Closed;
         assert_eq!(house_text(&House::Missing, closed).0, Illustration::Empty);
+        // Set up by the window itself: no command to run.
         assert!(
             house_text(&House::Missing, closed)
                 .2
-                .contains("house create")
+                .contains("sets it up when this window opens")
         );
         assert!(
             house_text(&House::NoBattlenet, closed)
@@ -567,7 +574,7 @@ mod tests {
             "Step 2 of 6: set the Windows version to win11."
         );
         let (art, title, text) = setup_text(&SetupState::Missing(vec!["umu-launcher".to_owned()]));
-        assert_eq!((art, title), (Illustration::Empty, "Almost ready"));
+        assert_eq!((art, title), (Illustration::Error, "Almost ready"));
         assert!(
             text.contains("umu-launcher") && text.contains("Try Again"),
             "{text}"
@@ -587,7 +594,7 @@ mod tests {
         assert_eq!(title, "Installing Battle.net…");
         assert!(text.starts_with("250 MB so far (1:18)"), "{text}");
         let (art, _, text) = install_text(&InstallState::Stalled, Duration::ZERO);
-        assert_eq!(art, Illustration::Empty);
+        assert_eq!(art, Illustration::Error);
         assert!(text.contains("Nothing was closed"), "{text}");
     }
 
