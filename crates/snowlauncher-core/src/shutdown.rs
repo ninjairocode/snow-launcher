@@ -7,6 +7,13 @@
 //! that could be games): if one shows up, it stops right there. Done means
 //! the whole house is empty, `wineserver` included.
 //!
+//! Last resort, the house's processes are signalled one by one (SIGTERM,
+//! then SIGKILL), found by their `WINEPREFIX` like everywhere else. Needed
+//! when the house lost its `wineserver` (seen after a suspend: Battle.net
+//! and Wine's services kept running, orphaned). Without a server the steps
+//! that go through it are skipped: they cannot reach the orphans, and the
+//! close request would even start a second, empty Wine in the house.
+//!
 //! Pure: the house is reached through [`HouseControl`].
 
 use std::time::Duration;
@@ -20,26 +27,72 @@ pub enum ForceStep {
     Terminate,
     /// `wineserver -k`: SIGKILL to the house's processes.
     Kill,
+    /// SIGTERM to each of the house's processes, directly.
+    TerminateProcesses,
+    /// SIGKILL to each of the house's processes, directly.
+    KillProcesses,
 }
 
 impl ForceStep {
     /// The signal `wineserver -k` sends, if this step uses it.
     pub fn wineserver_signal(self) -> Option<u8> {
         match self {
-            ForceStep::Request => None,
             ForceStep::Terminate => Some(15),
             ForceStep::Kill => Some(9),
+            ForceStep::Request | ForceStep::TerminateProcesses | ForceStep::KillProcesses => None,
         }
+    }
+
+    /// The signal sent to each process directly, if this step does that.
+    pub fn process_signal(self) -> Option<&'static str> {
+        match self {
+            ForceStep::TerminateProcesses => Some("TERM"),
+            ForceStep::KillProcesses => Some("KILL"),
+            ForceStep::Request | ForceStep::Terminate | ForceStep::Kill => None,
+        }
+    }
+
+    /// What the step does, for `--dry-run` and messages.
+    pub fn describe(self) -> &'static str {
+        match self {
+            ForceStep::Request => "ask Battle.net to close (taskkill without /f)",
+            ForceStep::Terminate => "SIGTERM through wineserver -k15",
+            ForceStep::Kill => "SIGKILL through wineserver -k",
+            ForceStep::TerminateProcesses => "SIGTERM to each of the house's processes",
+            ForceStep::KillProcesses => "SIGKILL to each of the house's processes",
+        }
+    }
+
+    /// How the house emptied, when this step did it.
+    pub fn emptied_by(self) -> &'static str {
+        match self {
+            ForceStep::Request => "closed normally",
+            ForceStep::Terminate => "ended with SIGTERM through wineserver",
+            ForceStep::Kill => "ended with SIGKILL through wineserver",
+            ForceStep::TerminateProcesses => "ended with SIGTERM to each process",
+            ForceStep::KillProcesses => "ended with SIGKILL to each process",
+        }
+    }
+
+    /// Whether the step works through the house's `wineserver` (it cannot
+    /// do anything for a house that lost it).
+    pub fn needs_server(self) -> bool {
+        matches!(
+            self,
+            ForceStep::Request | ForceStep::Terminate | ForceStep::Kill
+        )
     }
 }
 
 /// The steps, in order, and how long to wait after each for the house to
 /// empty. After a normal close the Agent and the launchers take ~20 s to
 /// leave (O13).
-pub const FORCE_STEPS: [(ForceStep, Duration); 3] = [
+pub const FORCE_STEPS: [(ForceStep, Duration); 5] = [
     (ForceStep::Request, Duration::from_secs(30)),
     (ForceStep::Terminate, Duration::from_secs(10)),
     (ForceStep::Kill, Duration::from_secs(10)),
+    (ForceStep::TerminateProcesses, Duration::from_secs(10)),
+    (ForceStep::KillProcesses, Duration::from_secs(5)),
 ];
 
 /// The house, as the shutdown sees it.
@@ -52,6 +105,9 @@ pub trait HouseControl {
 
     /// Everything still running in the house, by name.
     fn running(&mut self) -> Result<Vec<String>, Self::Error>;
+
+    /// Whether the house's `wineserver` runs.
+    fn server_running(&mut self) -> Result<bool, Self::Error>;
 
     fn apply(&mut self, step: ForceStep) -> Result<(), Self::Error>;
 
@@ -77,6 +133,10 @@ pub fn force_quit<C: HouseControl>(house: &mut C) -> Result<ForceOutcome, C::Err
         return Ok(ForceOutcome::AlreadyEmpty);
     }
     for (step, wait) in FORCE_STEPS {
+        // Asked at every step: the server may go away along the way.
+        if step.needs_server() && !house.server_running()? {
+            continue;
+        }
         let blocking = house.blocking_programs()?;
         if !blocking.is_empty() {
             return Ok(ForceOutcome::ProgramsRunning(blocking));
@@ -93,12 +153,14 @@ pub fn force_quit<C: HouseControl>(house: &mut C) -> Result<ForceOutcome, C::Err
 mod tests {
     use super::*;
 
-    /// A house that empties after a given step; a game may show up.
+    /// A house that empties after a given step; a game may show up, and it
+    /// may have lost its server.
     struct FakeHouse {
         empties_after: Option<ForceStep>,
         game_appears_after: Option<ForceStep>,
         applied: Vec<ForceStep>,
         empty: bool,
+        server: bool,
     }
 
     impl FakeHouse {
@@ -108,6 +170,7 @@ mod tests {
                 game_appears_after: None,
                 applied: Vec::new(),
                 empty: false,
+                server: true,
             }
         }
     }
@@ -132,6 +195,10 @@ mod tests {
             } else {
                 vec!["wineserver".to_owned()]
             })
+        }
+
+        fn server_running(&mut self) -> Result<bool, ()> {
+            Ok(self.server)
         }
 
         fn apply(&mut self, step: ForceStep) -> Result<(), ()> {
@@ -174,6 +241,54 @@ mod tests {
             force_quit(&mut never),
             Ok(ForceOutcome::StillRunning(vec!["wineserver".to_owned()]))
         );
+        assert_eq!(never.applied, FORCE_STEPS.map(|(step, _)| step));
+    }
+
+    #[test]
+    fn processes_are_signalled_directly_when_the_server_cannot_reach_them() {
+        let mut house = FakeHouse::new(Some(ForceStep::TerminateProcesses));
+        assert_eq!(
+            force_quit(&mut house),
+            Ok(ForceOutcome::Emptied(ForceStep::TerminateProcesses))
+        );
+        assert_eq!(
+            house.applied,
+            [
+                ForceStep::Request,
+                ForceStep::Terminate,
+                ForceStep::Kill,
+                ForceStep::TerminateProcesses
+            ]
+        );
+    }
+
+    #[test]
+    fn an_orphaned_house_skips_the_server_steps() {
+        // Seen after a suspend: Battle.net and Wine's services running,
+        // their wineserver gone.
+        let mut house = FakeHouse::new(Some(ForceStep::TerminateProcesses));
+        house.server = false;
+        assert_eq!(
+            force_quit(&mut house),
+            Ok(ForceOutcome::Emptied(ForceStep::TerminateProcesses))
+        );
+        // No close request: it would start a second, empty Wine.
+        assert_eq!(house.applied, [ForceStep::TerminateProcesses]);
+    }
+
+    #[test]
+    fn a_game_also_stops_the_direct_signals() {
+        let mut house = FakeHouse::new(None);
+        house.server = false;
+        house.game_appears_after = None;
+        house.empties_after = None;
+        // A game shows up after SIGTERM to each process: no SIGKILL.
+        house.game_appears_after = Some(ForceStep::TerminateProcesses);
+        assert_eq!(
+            force_quit(&mut house),
+            Ok(ForceOutcome::ProgramsRunning(vec!["Wow.exe".to_owned()]))
+        );
+        assert_eq!(house.applied, [ForceStep::TerminateProcesses]);
     }
 
     #[test]
@@ -202,6 +317,11 @@ mod tests {
             .iter()
             .map(|(step, _)| step.wineserver_signal())
             .collect();
-        assert_eq!(signals, [None, Some(15), Some(9)]);
+        assert_eq!(signals, [None, Some(15), Some(9), None, None]);
+        let direct: Vec<Option<&str>> = FORCE_STEPS
+            .iter()
+            .map(|(step, _)| step.process_signal())
+            .collect();
+        assert_eq!(direct, [None, None, None, Some("TERM"), Some("KILL")]);
     }
 }
