@@ -79,3 +79,26 @@ jobs:
             "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage" \
             "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage.minisig" \
             "target/appimage/Snow_Launcher-${VERSION}-x86_64.AppImage.sha256"
+
+      # The RPM. COPR builds the package from main's tip (its Committish is
+      # left empty), and a release tag is made on main's tip after the
+      # release PR is merged: so the webhook is called only when this tag
+      # is that tip, and otherwise the build is left to be started by hand.
+      # The webhook URL holds a secret: it is a repository secret, and
+      # GitHub hides it in the logs. Pre-releases do not go to COPR users.
+      - name: Ask COPR to build the RPM
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          COPR_WEBHOOK_URL: ${{ secrets.COPR_WEBHOOK_URL }}
+        run: |
+          if [ -z "${COPR_WEBHOOK_URL}" ]; then
+            echo "::warning::COPR_WEBHOOK_URL is not set: build ${GITHUB_REF_NAME} on COPR by hand."
+            exit 0
+          fi
+          git fetch --quiet origin main
+          if [ "$(git rev-parse origin/main)" != "${GITHUB_SHA}" ]; then
+            echo "::warning::${GITHUB_REF_NAME} is not main's tip, so COPR would build something else: build ${GITHUB_REF_NAME} on COPR by hand."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 60 -X POST "${COPR_WEBHOOK_URL}"
+          echo "COPR is building ${GITHUB_REF_NAME}: https://copr.fedorainfracloud.org/coprs/ninjairocode/snow-launcher/builds/"
