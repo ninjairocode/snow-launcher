@@ -447,3 +447,17 @@ Também apareceu uma vez o `BLZBNTBGS80000011` (2026-11-23), ainda sem explicaç
 ### Em aberto
 
 - Confirmar o item 3 com um usuário que tenha um segundo jogo.
+
+## O18 – Fim do E4: suspensões longas, no uso real (2026-11-29 e 30)
+
+**Contexto:** o O2 mostrou que o Battle.net reconecta sozinho depois de suspensões curtas. O que faltava (suspensão longa, e o que fazer com o WoW aberto) veio do uso diário do mantenedor.
+
+1. **Depois de 45 min de suspensão, o Battle.net voltou sem conexão**, sem aviso: só fechando e abrindo tudo. Resposta (v0.3.4): depois de **toda** suspensão, com a rede de volta, o `snowd` fecha e reabre o Battle.net, nunca com um jogo aberto, no máximo 3 vezes em 10 min.
+2. **O reinício falhou duas vezes:** "Battle.net did not close", mesmo depois do SIGKILL pelo `wineserver`. A casinha tinha **perdido o `wineserver`**: o Battle.net e os serviços do Wine continuavam vivos, órfãos, e nenhum pedido os alcançava. Cada comando novo pelo umu ainda subia **um segundo Wine, vazio**, na mesma casinha (dois conjuntos de `services.exe`/`explorer.exe`, e duas pastas `server-*` em `/tmp/.wine-1000`).
+3. **Reproduzido** matando só o `wineserver` da casinha: o Agent morre, o resto fica órfão, no estado "S" (dormindo), igual ao de depois da suspensão.
+4. **Resposta (v0.3.6):** o encerramento gradual ganhou SIGTERM e SIGKILL **a cada processo** da casinha (achados pelo `WINEPREFIX`, nunca com jogo) e, sem `wineserver`, pula os passos que dependem dele. Testado: a casinha travada de verdade destravou em 2 s; a reproduzida, em 6 s, pelo "abrir Battle.net".
+5. **Na suspensão seguinte**, o reinício funcionou, mas levou 44 s: o `wineserver` ainda vivia ao acordar, o Battle.net **ignorou o pedido normal** e o Snow esperou os 30 s inteiros. Agora o pedido tem 10 s para ser atendido; se não for, o próximo passo vem na hora. Com o Battle.net congelado (SIGSTOP, imitando o pedido ignorado): 24 s em vez de ~50 s.
+
+### Em aberto
+
+- **Por que o `wineserver` morre na suspensão.** Não há registro no journal nem no log do Wine. Hipótese: o ntsync (as esperas ficam no kernel, e os programas não notam o servidor sumir). Não muda a correção, que não depende da causa.

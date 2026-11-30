@@ -105,7 +105,8 @@ jogo pelo Battle.net.
 Uma vez por dia o Snow pergunta ao GitHub se há versão nova. Se houver, uma
 faixa oferece **Update**: a AppImage nova é baixada, conferida pela assinatura
 do mantenedor e posta no lugar da antiga, que fica guardada como `.previous`.
-Dá para desligar nas Preferências.
+Dá para desligar nas Preferências. O que mudou em cada versão está no
+[changelog](CHANGELOG.md) (em inglês).
 
 ## Instalar a partir do código
 
