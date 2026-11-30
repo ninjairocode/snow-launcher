@@ -131,6 +131,21 @@ pub fn unit_program(unit: &str) -> Option<PathBuf> {
     Some(PathBuf::from(quoted[..end].replace("%%", "%")))
 }
 
+/// Whether the window turns on the service a package shipped. A package
+/// installs `snowd.service` without turning it on: that is each user's
+/// call (and Fedora wants services off by default). So the window turns it
+/// on the first time it opens, once: after that, a service the user turned
+/// off (Preferences, "Start Snow at login") stays off. `done_before`: the
+/// window already did this for this user.
+pub fn enables_packaged_service(
+    kind: &InstallKind,
+    unit_known: bool,
+    enabled: bool,
+    done_before: bool,
+) -> bool {
+    matches!(kind, InstallKind::SystemPackage) && unit_known && !enabled && !done_before
+}
+
 /// What to do with the `snowd` service when the window opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServiceAction {
@@ -362,5 +377,26 @@ mod tests {
                 .service_setup_hint()
                 .contains("snowctl service install")
         );
+    }
+
+    #[test]
+    fn a_packaged_service_is_turned_on_once() {
+        let package = InstallKind::SystemPackage;
+        // First run: shipped, off, never done: on.
+        assert!(enables_packaged_service(&package, true, false, false));
+        // Already on, or turned off by the user after the first run: left.
+        assert!(!enables_packaged_service(&package, true, true, false));
+        assert!(!enables_packaged_service(&package, true, false, true));
+        // Not shipped (no unit): nothing to turn on.
+        assert!(!enables_packaged_service(&package, false, false, false));
+        // An AppImage or a build from source sets its own service up.
+        let image = InstallKind::AppImage(PathBuf::from(IMAGE));
+        assert!(!enables_packaged_service(&image, true, false, false));
+        assert!(!enables_packaged_service(
+            &InstallKind::Development,
+            true,
+            false,
+            false
+        ));
     }
 }

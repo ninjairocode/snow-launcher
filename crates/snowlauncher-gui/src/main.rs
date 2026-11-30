@@ -839,7 +839,10 @@ impl Component for App {
             }
             CommandOutput::SnowdStarted(Ok(update)) => {
                 let text = match update {
-                    user_service::ServiceUpdate::Installed => Some(
+                    // First run, as an AppImage (written) or a package
+                    // (turned on): the same news for the user.
+                    user_service::ServiceUpdate::Installed
+                    | user_service::ServiceUpdate::Enabled => Some(
                         "Snow now runs in the background: the tray icon and the protections while \
                          you play start with your session (Preferences → Start Snow at login).",
                     ),
