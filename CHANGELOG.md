@@ -5,6 +5,15 @@ What changed in each Snow Launcher release. The same notes, shorter, are in
 centers show. Versions follow [Semantic Versioning](https://semver.org/);
 releases are on [GitHub](https://github.com/ninjairocode/snow-launcher/releases).
 
+## 0.3.8 (2026-12-07)
+
+Security update.
+
+- serde_json 1.0.157 fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650. Snow only
+  reads JSON from GitHub's releases API, over HTTPS, so the risk was low.
+- pin-project-lite 0.2.19 replaces a yanked 0.2.18 (pulled in by zbus).
+- Releases now also ask COPR to build the RPM.
+
 ## 0.3.7 (2026-11-30)
 
 Battle.net stays open when Snow's background service restarts, and Snow
