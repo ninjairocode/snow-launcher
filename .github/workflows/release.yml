@@ -91,7 +91,10 @@ jobs:
         env:
           COPR_WEBHOOK_URL: ${{ secrets.COPR_WEBHOOK_URL }}
         run: |
-          if [ -z "${COPR_WEBHOOK_URL}" ]; then
+          # COPR's page shows the URL over two lines: a copy easily carries a
+          # line break or a space, which curl rejects. A URL has neither.
+          url="$(printf '%s' "${COPR_WEBHOOK_URL}" | tr -d '[:space:]')"
+          if [ -z "${url}" ]; then
             echo "::warning::COPR_WEBHOOK_URL is not set: build ${GITHUB_REF_NAME} on COPR by hand."
             exit 0
           fi
@@ -100,5 +103,5 @@ jobs:
             echo "::warning::${GITHUB_REF_NAME} is not main's tip, so COPR would build something else: build ${GITHUB_REF_NAME} on COPR by hand."
             exit 0
           fi
-          curl --fail --silent --show-error --max-time 60 -X POST "${COPR_WEBHOOK_URL}"
+          curl --fail --silent --show-error --max-time 60 -X POST "${url}"
           echo "COPR is building ${GITHUB_REF_NAME}: https://copr.fedorainfracloud.org/coprs/ninjairocode/snow-launcher/builds/"
