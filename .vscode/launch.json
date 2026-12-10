@@ -1,0 +1,31 @@
+{
+  // Run and Debug (F5), with CodeLLDB. Debugging snowd here starts a second
+  // one: stop the service first (systemctl --user stop snowd), or it exits
+  // on the single-instance lock; start it again afterwards.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug the window (snow-launcher)",
+      "cargo": { "args": ["build", "-p", "snowlauncher-gui"], "filter": { "kind": "bin", "name": "snow-launcher" } },
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug snowctl status",
+      "cargo": { "args": ["build", "-p", "snowlauncher-cli"], "filter": { "kind": "bin", "name": "snowctl" } },
+      "args": ["status"],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug snowd (stop the service first)",
+      "cargo": { "args": ["build", "-p", "snowlauncher-daemon"], "filter": { "kind": "bin", "name": "snowd" } },
+      "env": { "RUST_LOG": "snowd=debug" },
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

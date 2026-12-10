@@ -1,0 +1,49 @@
+{
+  // Terminal → Run Task: the same checks as CI (CLAUDE.md, "Comandos").
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "fmt (check)",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["fmt", "--all", "--check"],
+      "problemMatcher": []
+    },
+    {
+      "label": "clippy",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
+      "problemMatcher": ["$rustc"],
+      "group": "build"
+    },
+    {
+      "label": "test",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["test", "--workspace", "--locked"],
+      "problemMatcher": ["$rustc"],
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "MSRV check (1.85)",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["+1.85.0", "check", "--workspace", "--all-targets", "--locked"],
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "cargo deny",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["deny", "check"],
+      "problemMatcher": []
+    },
+    {
+      "label": "all CI checks",
+      "dependsOrder": "sequence",
+      "dependsOn": ["fmt (check)", "clippy", "test", "MSRV check (1.85)", "cargo deny"],
+      "problemMatcher": []
+    }
+  ]
+}
