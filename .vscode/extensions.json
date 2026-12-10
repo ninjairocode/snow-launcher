@@ -1,0 +1,10 @@
+{
+  // Suggested when the project opens in VS Code.
+  "recommendations": [
+    "rust-lang.rust-analyzer",
+    "vadimcn.vscode-lldb",
+    "tamasfe.even-better-toml",
+    "redhat.vscode-yaml",
+    "usernamehw.errorlens"
+  ]
+}
